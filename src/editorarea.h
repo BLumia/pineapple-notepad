@@ -140,8 +140,9 @@ signals:
     void bookmarkMarginContextMenuRequested(SciEdit *editor, const QPoint &globalPos);
     void activeTabGroupChanged(int group);
     // A tab was pressed and the mouse released outside its tab bar. The drop
-    // position resolves via groupForWidget().
-    void tabDraggedOut(int sourceGroup, int tabIndex, const QPoint &globalPos);
+    // position resolves via groupForWidget(). The editor identifies the
+    // pressed tab regardless of any reorder during the drag.
+    void tabDraggedOut(int sourceGroup, SciEdit *editor, const QPoint &globalPos);
     // A tab was added to a group / is about to be removed from one. Moving a
     // tab between views recreates the editor object, so consumers holding a
     // SciEdit pointer must re-resolve by docId (or reconnect here) on change.

@@ -62,10 +62,12 @@ signals:
     void bookmarkMarginContextMenuRequested(SciEdit *editor, const QPoint &globalPos);
     // Emitted on mouse moves while a tab is pressed: outsideTabBar tells
     // whether the cursor has left the tab bar (the potential drop phase).
-    void tabDragMoved(int tabIndex, const QPoint &globalPos, bool outsideTabBar);
+    void tabDragMoved(const QPoint &globalPos, bool outsideTabBar);
     // The pressed tab was released (anywhere) — ends the drag feedback.
     void tabDragFinished();
-    void tabDraggedOut(int tabIndex, const QPoint &globalPos);
+    // The pressed tab was released outside the tab bar. The editor identifies
+    // the tab regardless of any reorder that happened during the drag.
+    void tabDraggedOut(SciEdit *editor, const QPoint &globalPos);
 
 private slots:
     void onCurrentChanged(int index);
@@ -76,7 +78,10 @@ private slots:
 private:
     DocumentManager *m_documentManager;
     QHash<int, SciEdit*> m_editors;
-    int m_dragPressedTabIndex = -1;
+    // The editor of the tab under the current press; identified by object
+    // (not by tab index) because QTabBar's built-in reorder may shuffle the
+    // indices while the tab is being dragged out.
+    SciEdit *m_dragPressedEditor = nullptr;
 
     int removeTabAt(int index);
 

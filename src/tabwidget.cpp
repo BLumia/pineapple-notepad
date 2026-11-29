@@ -364,21 +364,20 @@ bool TabWidget::eventFilter(QObject *watched, QEvent *event)
     if (watched == tabBar()) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            m_dragPressedTabIndex = (mouseEvent->button() == Qt::LeftButton)
-                ? tabBar()->tabAt(mouseEvent->position().toPoint()) : -1;
+            m_dragPressedEditor = (mouseEvent->button() == Qt::LeftButton)
+                ? editorAt(tabBar()->tabAt(mouseEvent->position().toPoint())) : nullptr;
         } else if (event->type() == QEvent::MouseMove) {
-            if (m_dragPressedTabIndex >= 0) {
+            if (m_dragPressedEditor) {
                 auto *mouseEvent = static_cast<QMouseEvent *>(event);
                 const bool outsideTabBar = !tabBar()->rect().adjusted(-2, -2, 2, 2)
                         .contains(mouseEvent->position().toPoint());
-                emit tabDragMoved(m_dragPressedTabIndex,
-                                  mouseEvent->globalPosition().toPoint(), outsideTabBar);
+                emit tabDragMoved(mouseEvent->globalPosition().toPoint(), outsideTabBar);
             }
         } else if (event->type() == QEvent::MouseButtonRelease) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            const int pressedTab = m_dragPressedTabIndex;
-            m_dragPressedTabIndex = -1;
-            if (pressedTab >= 0 && mouseEvent->button() == Qt::LeftButton) {
+            SciEdit *pressedEditor = m_dragPressedEditor;
+            m_dragPressedEditor = nullptr;
+            if (pressedEditor && mouseEvent->button() == Qt::LeftButton) {
                 emit tabDragFinished();
                 // Releasing the mouse outside the tab bar while a tab was pressed
                 // counts as dragging that tab out (QTabBar itself cancels the
@@ -387,8 +386,8 @@ bool TabWidget::eventFilter(QObject *watched, QEvent *event)
                 if (!tabBar()->rect().adjusted(-2, -2, 2, 2)
                             .contains(mouseEvent->position().toPoint())) {
                     const QPoint globalPos = mouseEvent->globalPosition().toPoint();
-                    QMetaObject::invokeMethod(this, [this, pressedTab, globalPos]() {
-                        emit tabDraggedOut(pressedTab, globalPos);
+                    QMetaObject::invokeMethod(this, [this, pressedEditor, globalPos]() {
+                        emit tabDraggedOut(pressedEditor, globalPos);
                     }, Qt::QueuedConnection);
                 }
             }

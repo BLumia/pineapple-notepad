@@ -430,9 +430,9 @@ void EditorAreaTest::tabDraggedOutSignal()
     QTest::qWait(50);
 
     // Pressing a tab of group 0 and releasing outside its tab bar reports
-    // the drag-out with the source group and tab index. While the drag
-    // hovers outside the bar, a drop-hint cursor is active (its exact shape
-    // needs an unobscured window, so only presence is asserted here).
+    // the drag-out with the source group and the pressed tab's editor. While
+    // the drag hovers outside the bar, a drop-hint cursor is active (its
+    // exact shape needs an unobscured window, so only presence is asserted).
     QSignalSpy spy(m_area, &EditorArea::tabDraggedOut);
     QTest::mousePress(bar0, Qt::LeftButton, {}, bar0->tabRect(indexB).center());
     const QPoint outsideBar(bar0->width() + 40, bar0->height() + 40);
@@ -447,7 +447,7 @@ void EditorAreaTest::tabDraggedOutSignal()
     QVERIFY(spy.wait(100));
     QCOMPARE(spy.size(), 1);
     QCOMPARE(spy.at(0).at(0).toInt(), 0);
-    QCOMPARE(spy.at(0).at(1).toInt(), indexB);
+    QCOMPARE(spy.at(0).at(1).value<SciEdit *>(), m_area->editorInGroup(0, docB));
     QCOMPARE(static_cast<const QCursor *>(QApplication::overrideCursor()), nullptr);
 
     // The cursor shape follows the drop target and the copy modifier

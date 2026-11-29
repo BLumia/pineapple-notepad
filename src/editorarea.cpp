@@ -61,13 +61,13 @@ void EditorArea::connectTabWidget(TabWidget *tab)
     connect(tab, &TabWidget::newDocumentRequested, this, [this, tab]() {
         emit newDocumentRequested(m_tabGroups.indexOf(tab));
     });
-    connect(tab, &TabWidget::tabDraggedOut, this, [this, tab](int tabIndex, const QPoint &globalPos) {
-        emit tabDraggedOut(m_tabGroups.indexOf(tab), tabIndex, globalPos);
+    connect(tab, &TabWidget::tabDraggedOut, this, [this, tab](SciEdit *editor, const QPoint &globalPos) {
+        emit tabDraggedOut(m_tabGroups.indexOf(tab), editor, globalPos);
     });
     // Drag feedback: while the pressed tab hovers outside its tab bar, show
     // a drop hint cursor depending on what is under the mouse.
     connect(tab, &TabWidget::tabDragMoved, this,
-            [this](int, const QPoint &globalPos, bool outsideTabBar) {
+            [this](const QPoint &globalPos, bool outsideTabBar) {
         if (outsideTabBar) {
             updateTabDragCursor(globalPos);
         } else {

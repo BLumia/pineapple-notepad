@@ -3179,13 +3179,22 @@ int MainWindow::openFileInView(const QString &filePath, int group, bool activate
     return docId;
 }
 
-void MainWindow::onTabDraggedOut(int sourceGroup, int tabIndex, const QPoint &globalPos)
+void MainWindow::onTabDraggedOut(int sourceGroup, SciEdit *editor, const QPoint &globalPos)
 {
-    const QVector<int> groupDocIds = m_viewManager->documentIdsInGroup(sourceGroup);
-    if (tabIndex < 0 || tabIndex >= groupDocIds.size()) {
+    if (!editor) {
         return;
     }
-    const int docId = groupDocIds.at(tabIndex);
+    const int docId = m_viewManager->docIdForEditor(editor);
+    if (docId < 0) {
+        return;
+    }
+    const int sourceGroupOfDoc = m_viewManager->groupOfEditor(editor);
+    if (sourceGroupOfDoc >= 0) {
+        sourceGroup = sourceGroupOfDoc; // resolve by identity, not by the (possibly reordered) index
+    }
+    if (sourceGroup < 0) {
+        return;
+    }
 
     const int targetGroup = m_viewManager->groupForWidget(QApplication::widgetAt(globalPos));
     if (targetGroup < 0) {
