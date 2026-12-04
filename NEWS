@@ -1,0 +1,12 @@
+Version 2.1.0
+~~~~~~~~~~~~~
+Released: 2026-12-05
+
+Features:
+ * Support split view horizontally or vertically, with both menu and drag'n'drop support
+ * Support clone view
+ * Introduced an indentation guesser, with option to disable it as well
+
+Miscellaneous:
+ * Rearranged the "Indentation" settings page
+ * Build script: scripts for generic cross-build

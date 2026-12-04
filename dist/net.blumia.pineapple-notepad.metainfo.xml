@@ -7,8 +7,12 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0</project_license>
   <description>
-    <p>Pineapple Notepad is an advanced and easy-to-use multi-document text editor. It offers numerous features such as encoding detection and conversion, session recovery, macro recording and much more. It includes a rich set of plain text processing tools and syntax highlighting support for over 300 different file types. It also supports Windows, macOS, and Linux desktop platforms.</p>
-    <p xml:lang="zh-CN">菠萝记事本是一款高级、易用的多文档文本编辑器。提供了编码检测、会话恢复、宏录制等诸多功能，内置丰富的纯文本处理工具与超 300 种不同类型文件的语法高亮支持，并且支持 Windows、macOS 与 Linux 桌面平台。</p>
+    <p>Pineapple Notepad is an advanced and easy-to-use multi-document text editor. It offers numerous
+    features such as encoding detection and conversion, session recovery, macro recording and much more.
+    It includes a rich set of plain text processing tools and syntax highlighting support for over 300
+    different file types. It also supports Windows, macOS, and Linux desktop platforms.</p>
+    <p xml:lang="zh-CN">菠萝记事本是一款高级、易用的多文档文本编辑器。提供了编码检测、会话恢复、宏录制等诸多功能，内置丰富的纯文本处理工具与超 300 种不同类型文件的语法高亮支持，并且支持 Windows、macOS
+    与 Linux 桌面平台。</p>
   </description>
   <developer id="net.blumia">
     <name>Gary (BLumia) Wang</name>
@@ -22,14 +26,32 @@
   <url type="bugtracker">https://github.com/BLumia/pineapple-notepad/issues</url>
   <url type="donation">https://ko-fi.com/blumia</url>
   <url type="vcs-browser">https://github.com/BLumia/pineapple-notepad</url>
+  <provides>
+    <binary>pnotepad</binary>
+  </provides>
   <screenshots>
     <screenshot type="default">
       <caption>Find Dialog</caption>
       <image type="source">https://pineapple-notepad.sourceforge.io/linux-find-dialog.png</image>
     </screenshot>
   </screenshots>
-  <provides>
-    <binary>pnotepad</binary>
-  </provides>
+  <releases>
+    <release type="stable" version="2.1.0" date="2026-12-05T00:00:00Z">
+      <description>
+        <heading>Features</heading>
+        <ul>
+          <li>Support split view horizontally or vertically, with both menu and drag'n'drop
+          support</li>
+          <li>Support clone view</li>
+          <li>Introduced an indentation guesser, with option to disable it as well</li>
+        </ul>
+        <heading>Miscellaneous</heading>
+        <ul>
+          <li>Rearranged the "Indentation" settings page</li>
+          <li>Build script: scripts for generic cross-build</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
   <content_rating type="oars-1.1"/>
 </component>
