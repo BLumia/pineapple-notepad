@@ -62,6 +62,7 @@ private slots:
     void aggregatedDocumentIdsAndCount();
     void activeGroupTracking();
     void clonedDocQueries();
+    void sharedScintillaDocument();
     void removalAggregation();
     void lifecycleSignals();
     void focusedEditorState();
@@ -224,6 +225,41 @@ void EditorAreaTest::clonedDocQueries()
     // editorsInSameTabGroup routes to the owning group only
     QCOMPARE(m_area->editorsInSameTabGroup(cloned).size(), 1);
     QCOMPARE(m_area->editorsInSameTabGroup(m_area->editorInGroup(0, docId)).size(), 1);
+}
+
+void EditorAreaTest::sharedScintillaDocument()
+{
+    // Regression test for the split/clone view document handover:
+    // Document::attachEditor() must share the primary editor's live
+    // Scintilla document with the new editor. It must not touch the new
+    // editor's initial document afterwards: SCI_SETDOCPOINTER already drops
+    // the only reference to it (freeing it), so a manual releaseDocument()
+    // was a use-after-free that crashed on macOS. It also must not add an
+    // unreleased reference, which would leak the document once its last
+    // editor goes away.
+    const int docId = addDocumentToGroup(0);
+    SciEdit *first = m_area->editorInGroup(0, docId);
+    first->setText("hello");
+
+    SciEdit *second = createEditorForDoc(docId);
+    QCOMPARE(second->docPointer(), first->docPointer());
+    QCOMPARE(second->textLength(), first->textLength());
+    QCOMPARE(second->textRange(0, 5), QByteArrayLiteral("hello"));
+
+    // Edits made through one editor are instantly visible in the other
+    second->appendText(5, "world");
+    QCOMPARE(first->textLength(), sptr_t(10));
+    QCOMPARE(first->textRange(0, 10), QByteArrayLiteral("helloworld"));
+
+    // The undo history is shared as well
+    second->undo();
+    QCOMPARE(first->textLength(), sptr_t(5));
+
+    // Removing one editor keeps the shared document alive for the other
+    // (each editor holds its own reference).
+    delete second;
+    QCOMPARE(first->textLength(), sptr_t(5));
+    QCOMPARE(first->textRange(0, 5), QByteArrayLiteral("hello"));
 }
 
 void EditorAreaTest::removalAggregation()

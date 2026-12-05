@@ -374,12 +374,19 @@ void Document::attachEditor(SciEdit *targetEditor)
             return;
         }
 
-        sptr_t docPtr = primary->docPointer();
-        primary->addRefDocument(docPtr);
-
-        sptr_t oldDocPtr = targetEditor->docPointer();
+        // Share the primary editor's live Scintilla document (including the
+        // undo history) with the target editor. SCI_SETDOCPOINTER does the
+        // reference counting itself: it drops the target editor's own
+        // reference on its previous document — the initial empty one, whose
+        // only reference is the editor's — which deletes it, and it takes its
+        // own reference on the shared document. No manual AddRef/Release
+        // belongs here: an unmatched addRefDocument() leaks the shared
+        // document once its last editor is gone, and releasing the previous
+        // document pointer after the switch dereferences memory that
+        // SCI_SETDOCPOINTER has already freed (use-after-free, which crashes
+        // deterministically on macOS).
+        const sptr_t docPtr = primary->docPointer();
         targetEditor->setDocPointer(docPtr);
-        targetEditor->releaseDocument(oldDocPtr);
 
         m_editorRefs.append({targetEditor, 0, 0, 0});
     }
