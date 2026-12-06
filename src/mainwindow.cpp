@@ -1585,14 +1585,7 @@ void MainWindow::setupActions()
     QAction *lexerNoneAction = actionCollection()->addAction(u"lexer_none"_s);
     lexerNoneAction->setText(tr("None (Normal Text)"));
     connect(lexerNoneAction, &QAction::triggered, this, [this](){
-        if (SciEdit *editor = m_viewManager->currentEditor()) {
-            editor->setLexer(nullptr);
-            const int docId = m_viewManager->currentDocumentId();
-            if (docId >= 0) {
-                m_documentManager->setDocumentLanguage(docId, QString());
-            }
-            updateStatusBar();
-        }
+        applyLexer(QString());
     });
 
     QMetaObject::invokeMethod(this, [this](){
@@ -2803,14 +2796,17 @@ void MainWindow::updateBackupTimer()
 
 void MainWindow::applyLexer(const QString &lexerName)
 {
-    if (SciEdit *editor = m_viewManager->currentEditor()) {
-        DocumentManager::applyLexerToEditor(editor, lexerName, m_documentManager);
-        const int docId = m_viewManager->currentDocumentId();
-        if (docId >= 0) {
-            m_documentManager->setDocumentLanguage(docId, lexerName);
-        }
-        updateStatusBar();
+    const int docId = m_viewManager->currentDocumentId();
+    if (docId < 0) {
+        return;
     }
+    // The lexer lives on the editor: every view showing the document
+    // (clones included) gets the new language.
+    for (SciEdit *editor : m_viewManager->editorsForDocId(docId)) {
+        DocumentManager::applyLexerToEditor(editor, lexerName, m_documentManager);
+    }
+    m_documentManager->setDocumentLanguage(docId, lexerName);
+    updateStatusBar();
 }
 
 void MainWindow::openLanguageSelector(bool defaultCustomOnly)
@@ -2963,7 +2959,11 @@ bool MainWindow::saveDocumentAs(int docId)
     const bool saved = m_documentManager->saveDocumentAs(docId, fileName);
     if (saved) {
         const QString lexerName = m_documentManager->getDocumentLanguage(docId);
-        DocumentManager::applyLexerToEditor(editor, lexerName, m_documentManager);
+        // The lexer lives on the editor: refresh every view showing the
+        // document (the language may have changed with the new extension).
+        for (SciEdit *e : m_viewManager->editorsForDocId(docId)) {
+            DocumentManager::applyLexerToEditor(e, lexerName, m_documentManager);
+        }
         editor->setSavePoint();
         m_viewManager->refreshEditorsForDoc(docId);
     } else {
@@ -3112,18 +3112,11 @@ bool MainWindow::moveDocumentToView(int docId, int targetGroup, bool clone)
         return true;
     }
 
-    // Capture the view state of the source editor before its tab goes away.
-    const sptr_t cursorPos = source->currentPos();
-    const sptr_t firstVisibleLine = source->firstVisibleLine();
-    const sptr_t xOffset = source->xOffset();
-
     // Create the target editor while the source editor still exists so that
     // Document::attachEditor() hands over the shared Scintilla document
     // (including the undo history) instead of reloading content from disk.
     SciEdit *editor = createEditor(docId);
-    editor->setSelection(cursorPos, cursorPos);
-    editor->setFirstVisibleLine(firstVisibleLine);
-    editor->setXOffset(xOffset);
+    initEditorForExistingDocument(docId, editor, source);
 
     if (!clone) {
         area->removeEditor(source);
@@ -3255,6 +3248,38 @@ SciEdit *MainWindow::createEditor(int docId)
     });
 
     return editor;
+}
+
+void MainWindow::initEditorForExistingDocument(int docId, SciEdit *editor, SciEdit *source)
+{
+    // The lexer and the read-only flag live on the editor widget, not on the
+    // shared document: take them from the document model, like opening does.
+    const QString lexerName = m_documentManager->getDocumentLanguage(docId);
+    const Document *doc = m_documentManager->getDocument(docId);
+    DocumentManager::applyLexerToEditor(editor, lexerName, m_documentManager, doc && doc->isLargeFile);
+    editor->setReadOnly(m_documentManager->isDocumentReadOnly(docId));
+
+    if (!source) {
+        return;
+    }
+
+    // Zoom, fold contraction, selection and scroll position are view state:
+    // mirror the sibling editor the new one is created after.
+    editor->setZoom(source->zoom());
+
+    // Large files have no lexer and therefore nothing to fold.
+    if (!(doc && doc->isLargeFile)) {
+        const sptr_t lineCount = editor->lineCount();
+        for (sptr_t line = 0; line < lineCount; ++line) {
+            if ((source->foldLevel(line) & SC_FOLDLEVELHEADERFLAG) && !source->foldExpanded(line)) {
+                editor->foldLine(line, SC_FOLDACTION_CONTRACT);
+            }
+        }
+    }
+
+    editor->setSelection(source->currentPos(), source->anchor());
+    editor->setFirstVisibleLine(source->firstVisibleLine());
+    editor->setXOffset(source->xOffset());
 }
 
 void MainWindow::recomputeDocumentModified(int docId)

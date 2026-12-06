@@ -166,6 +166,10 @@ private:
     void toggleMenuBar(bool visible);
 
     SciEdit *createEditor(int docId);
+    // Brings an editor created for an already-open document (a tab moved or
+    // cloned into another view) to the state of its sibling editor: what
+    // lives on the editor widget rather than on the shared document.
+    void initEditorForExistingDocument(int docId, SciEdit *editor, SciEdit *source);
     int openFileInternal(const QString &filePath, bool activate = true, bool skipLexerApply = false);
     int newFileInternal(NewTabPlacement placement = NewTabPlacement::AppendToEnd, bool activate = true,
                         int group = -1);
