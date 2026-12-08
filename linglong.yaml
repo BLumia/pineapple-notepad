@@ -54,7 +54,7 @@ build: |
   # Bundle all KF6 runtime libraries into $PREFIX (not available in deepin runtime)
   # Copy both real files and symlinks, preserving the symlink structure.
   # Also copy Kirigami and other libs needed by breeze style plugin.
-  cd /usr/lib/x86_64-linux-gnu
+  cd /usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
   cp -a libKF6*.so.* libKirigami*.so.* $PREFIX/lib/
   # Backend libraries the Sonnet plugins (sonnet_hunspell.so & friends in
   # kf6/sonnet) link against. libKF6* glob does not cover these, and the
@@ -65,7 +65,7 @@ build: |
   # Bundle KF6 Qt plugins into $PREFIX (icon engine, breeze style, etc.)
   # The deepin runtime has NO KF6 plugins at all - without these, KIconLoader
   # cannot render icons and the breeze widget style is unavailable.
-  QT6_PLUGINS=/usr/lib/x86_64-linux-gnu/qt6/plugins
+  QT6_PLUGINS=/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/qt6/plugins
   mkdir -p $PREFIX/lib/qt6/plugins
   for dir in iconengines styles platformthemes imageformats kiconthemes6 kf6/sonnet; do
     if [ -d "$QT6_PLUGINS/$dir" ]; then
