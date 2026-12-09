@@ -1,3 +1,13 @@
+Version 2.1.1
+~~~~~~~~~~~~~
+Released: 2026-12-12
+
+Bugfixes:
+ * Lexer not applied when split/clone view
+
+Miscellaneous:
+ * Avoid hardcode architecture for linyaps build
+
 Version 2.1.0
 ~~~~~~~~~~~~~
 Released: 2026-12-05

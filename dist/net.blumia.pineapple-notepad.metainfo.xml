@@ -36,6 +36,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release type="stable" version="2.1.1" date="2026-12-12T00:00:00Z">
+      <description>
+        <heading>Bugfixes</heading>
+        <ul>
+          <li>Lexer not applied when split/clone view</li>
+        </ul>
+        <heading>Miscellaneous</heading>
+        <ul>
+          <li>Avoid hardcode architecture for linyaps build</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="2.1.0" date="2026-12-05T00:00:00Z">
       <description>
         <heading>Features</heading>
