@@ -61,6 +61,11 @@ name = "genericscript"
 extensions = ["sh", "bash", "zsh"]
 logo = "generic-script.svg"
 
+[[fileAssociations]]
+name = "genericpatch"
+extensions = ["diff", "patch"]
+logo = "generic-patch.svg"
+
 [contextMenu]
 dll = "pnotepadshellext.dll"
 clsid = "51B3ABEB-D342-4DD3-8AC0-D4C1FE61BB9F"

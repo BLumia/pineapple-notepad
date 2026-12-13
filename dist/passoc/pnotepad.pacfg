@@ -60,6 +60,12 @@ name[zh_CN]=配置文件
 extensions=cfg
 icon=icons/generic-text.ico
 
+[ProgId/patch]
+name=Patch File
+name[zh_CN]=补丁文件
+extensions=diff,patch
+icon=icons/generic-patch.ico
+
 [ContextMenu/editWithPineappleNotepad]
 name=Edit with Pineapple Notepad
 name[zh_CN]=使用 Pineapple Notepad 编辑
