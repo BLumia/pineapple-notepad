@@ -6,7 +6,6 @@ include(PnDependencies)
 pn_get_version(scintilla  PN_DEP_VERSION_SCINTILLA)
 pn_get_version(lexilla   PN_DEP_VERSION_LEXILLA)
 pn_get_version(monocypher PN_DEP_VERSION_MONOCYPHER)
-pn_get_version(qtads      PN_DEP_VERSION_QTADS)
 configure_file(dependency_versions.h.in dependency_versions.h)
 
 set_target_properties(pineapple-notepad PROPERTIES
