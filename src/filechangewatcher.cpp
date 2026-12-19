@@ -304,8 +304,8 @@ bool FileChangeWatcher::setMonitoring(int docId, bool on)
 
         doc->isMonitoringOn = true;
         for (const auto &ref : doc->editorReferences()) {
-            if (ref.editor) {
-                ref.editor->setReadOnly(true);
+            if (ref) {
+                ref->setReadOnly(true);
             }
         }
 
@@ -341,8 +341,8 @@ void FileChangeWatcher::stopMonitoring(int docId)
 
     doc->isMonitoringOn = false;
     for (const auto &ref : doc->editorReferences()) {
-        if (ref.editor) {
-            ref.editor->setReadOnly(doc->readOnly);
+        if (ref) {
+            ref->setReadOnly(doc->readOnly);
         }
     }
 
@@ -385,23 +385,23 @@ void FileChangeWatcher::onMonitorTimeout()
     }
 
     for (const auto &ref : doc->editorReferences()) {
-        if (ref.editor) {
-            ref.editor->setReadOnly(false);
+        if (ref) {
+            ref->setReadOnly(false);
         }
     }
 
     if (!doc->reload()) {
         for (const auto &ref : doc->editorReferences()) {
-            if (ref.editor) {
-                ref.editor->setReadOnly(true);
+            if (ref) {
+                ref->setReadOnly(true);
             }
         }
         return;
     }
 
     for (const auto &ref : doc->editorReferences()) {
-        if (ref.editor) {
-            ref.editor->setReadOnly(true);
+        if (ref) {
+            ref->setReadOnly(true);
         }
     }
 

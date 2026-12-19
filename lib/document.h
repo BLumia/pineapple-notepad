@@ -10,11 +10,6 @@
 
 class SciEdit;
 
-struct EditorRef
-{
-    QPointer<SciEdit> editor;
-};
-
 class Document
 {
 public:
@@ -65,8 +60,10 @@ public:
     bool hasEditor(SciEdit *editor) const;
     bool hasAnyEditor() const;
     SciEdit *firstEditor() const;
-    const QVector<EditorRef> &editorReferences() const;
+    const QVector<QPointer<SciEdit>> &editorReferences() const;
 
 private:
-    QVector<EditorRef> m_editorRefs;
+    // The editors showing this document, as guarded pointers: an editor can
+    // be destroyed at any time (its tab is closed, or moved to another view).
+    QVector<QPointer<SciEdit>> m_editorRefs;
 };

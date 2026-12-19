@@ -346,13 +346,13 @@ void Document::attachEditor(SciEdit *targetEditor)
     // Otherwise the primary lookup below could pick a stale reference and
     // reload content from disk instead of sharing the live Scintilla document.
     for (int i = m_editorRefs.size() - 1; i >= 0; --i) {
-        if (!m_editorRefs.at(i).editor) {
+        if (!m_editorRefs.at(i)) {
             m_editorRefs.removeAt(i);
         }
     }
 
     if (m_editorRefs.isEmpty()) {
-        m_editorRefs.append({targetEditor});
+        m_editorRefs.append(targetEditor);
         if (!untitled && !filePath.isEmpty()) {
             loadFromDiskInto(targetEditor);
             return;
@@ -365,9 +365,9 @@ void Document::attachEditor(SciEdit *targetEditor)
         targetEditor->emptyUndoBuffer();
         targetEditor->setSavePoint();
     } else {
-        SciEdit *primary = m_editorRefs.first().editor;
+        SciEdit *primary = m_editorRefs.first();
         if (!primary) {
-            m_editorRefs.append({targetEditor});
+            m_editorRefs.append(targetEditor);
             if (!untitled && !filePath.isEmpty()) {
                 loadFromDiskInto(targetEditor);
             }
@@ -388,7 +388,7 @@ void Document::attachEditor(SciEdit *targetEditor)
         const sptr_t docPtr = primary->docPointer();
         targetEditor->setDocPointer(docPtr);
 
-        m_editorRefs.append({targetEditor});
+        m_editorRefs.append(targetEditor);
     }
 }
 
@@ -400,7 +400,7 @@ void Document::addEditorReference(SciEdit *editor)
 void Document::removeEditorReference(SciEdit *editor)
 {
     for (int i = 0; i < m_editorRefs.size(); ++i) {
-        if (m_editorRefs[i].editor == editor) {
+        if (m_editorRefs[i] == editor) {
             m_editorRefs.removeAt(i);
             return;
         }
@@ -410,7 +410,7 @@ void Document::removeEditorReference(SciEdit *editor)
 bool Document::hasEditor(SciEdit *editor) const
 {
     for (const auto &ref : m_editorRefs) {
-        if (ref.editor == editor) {
+        if (ref == editor) {
             return true;
         }
     }
@@ -420,7 +420,7 @@ bool Document::hasEditor(SciEdit *editor) const
 bool Document::hasAnyEditor() const
 {
     for (const auto &ref : m_editorRefs) {
-        if (ref.editor) {
+        if (ref) {
             return true;
         }
     }
@@ -430,14 +430,14 @@ bool Document::hasAnyEditor() const
 SciEdit *Document::firstEditor() const
 {
     for (const auto &ref : m_editorRefs) {
-        if (ref.editor) {
-            return ref.editor;
+        if (ref) {
+            return ref;
         }
     }
     return nullptr;
 }
 
-const QVector<EditorRef> &Document::editorReferences() const
+const QVector<QPointer<SciEdit>> &Document::editorReferences() const
 {
     return m_editorRefs;
 }
@@ -484,8 +484,8 @@ bool Document::save()
     encodingModified = false;
     untitled = false;
     for (const auto &ref : m_editorRefs) {
-        if (ref.editor) {
-            ref.editor->setSavePoint();
+        if (ref) {
+            ref->setSavePoint();
         }
     }
     isSaving = false;
@@ -517,8 +517,8 @@ bool Document::reload(bool preserveViewState)
     QVector<QPair<QPointer<SciEdit>, SciEdit::ViewPosition>> savedPositions;
     if (preserveViewState) {
         for (const auto &ref : m_editorRefs) {
-            if (ref.editor) {
-                savedPositions.append({ref.editor, ref.editor->viewPosition()});
+            if (ref) {
+                savedPositions.append({ref, ref->viewPosition()});
             }
         }
     }

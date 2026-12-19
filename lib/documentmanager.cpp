@@ -470,9 +470,9 @@ void DocumentManager::setDocumentSpellCheckEnabled(int docId, bool enabled)
     }
     doc.spellCheckEnabled = enabled;
     // Apply to every editor currently displaying this document (multi-view).
-    for (const EditorRef &ref : doc.editorReferences()) {
-        if (ref.editor) {
-            ref.editor->setSpellCheckEnabled(enabled);
+    for (const QPointer<SciEdit> &editor : doc.editorReferences()) {
+        if (editor) {
+            editor->setSpellCheckEnabled(enabled);
         }
     }
 }
