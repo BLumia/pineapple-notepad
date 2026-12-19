@@ -5,6 +5,7 @@
     "x-pn-patches": ["scintilla/bug2500-thin-line.patch"],
     "type": "file",
     "url": "https://www.scintilla.org/scintilla569.zip",
+    "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/scintilla/5.6.9/scintilla569.zip"],
     "sha256": "fddc637afa6e3a9205a5ad67c777d711a921ed2797d792f3034010c1be1539d6",
     "dest": "offline"
   },
@@ -13,6 +14,7 @@
     "x-pn-version": "5.5.5",
     "type": "file",
     "url": "https://www.scintilla.org/lexilla555.zip",
+    "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/lexilla/5.5.5/lexilla555.zip"],
     "sha256": "713ada097b7da0594638e2c5723d8dea486653c23ec2e0c12631df7e5b7f0991",
     "dest": "offline"
   },
@@ -22,21 +24,6 @@
     "type": "file",
     "url": "https://monocypher.org/download/monocypher-4.0.3.tar.gz",
     "sha256": "8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66",
-    "dest": "offline"
-  },
-  {
-    "x-pn-name": "qtads",
-    "x-pn-version": "5.0.0",
-    "x-pn-find-package-names": ["qtadvanceddocking-qt6"],
-    "x-pn-exclude-from-all": true,
-    "x-pn-git": {
-      "repository": "https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System.git",
-      "shallow": true
-    },
-    "type": "file",
-    "url": "https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System/archive/refs/tags/5.0.0.zip",
-    "sha256": "b251569e4bf91f1773c0c395af5eb5ae906f556f9927aa39853449d92dfda935",
-    "dest-filename": "Qt-Advanced-Docking-System-5.0.0.zip",
     "dest": "offline"
   }
 ]

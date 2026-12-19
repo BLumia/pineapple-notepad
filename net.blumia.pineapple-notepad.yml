@@ -14,21 +14,12 @@ finish-args:
 
 modules:
   - name: pineapple-notepad
-    buildsystem: simple
-    build-commands:
-      # Offline archives are consumed automatically by CMake
-      # (cmake/PnDependencies.cmake) from the offline/ directory.
-      - cmake -B _build -G Ninja
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DCMAKE_INSTALL_PREFIX=/app
-          -DCMAKE_INSTALL_LIBDIR=lib
-      - cmake --build _build --parallel
-      - cmake --install _build
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
     cleanup:
       - /bin/lexer_info
       - /bin/lexer_info_gui
-      - /include
-      - /lib/cmake
       - '*.a'
     sources:
       - type: dir
