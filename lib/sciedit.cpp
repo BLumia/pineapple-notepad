@@ -524,6 +524,7 @@ SciEdit::SciEdit(QWidget * parent)
             return;
         }
         if (pscn->nmhdr.code == Scintilla::Notification::Painted) {
+            finishViewPositionRestore();
             scheduleUrlScanIfTriggered();
         }
         if (pscn->nmhdr.code == Scintilla::Notification::CharAdded) {
@@ -4992,4 +4993,112 @@ void SciEdit::showAutoCompletion()
     autoCSetOrder(SC_ORDER_PERFORMSORT);
     autoCSetMaxHeight(10);
     autoCShow(static_cast<int>(wordLen), wordList.constData());
+}
+
+namespace {
+// Scintilla may paint several times before the lines of a newly shown editor
+// are laid out; give up after that many attempts rather than keep scrolling.
+constexpr int kViewPositionRestoreMaxTries = 8;
+}
+
+SciEdit::ViewPosition SciEdit::viewPosition()
+{
+    ViewPosition pos;
+    pos.selectionMode = selectionMode();
+    if (pos.selectionMode == SC_SEL_RECTANGLE || pos.selectionMode == SC_SEL_THIN) {
+        // A rectangular selection is defined by its two corners; the main
+        // range only covers the first of its lines.
+        pos.anchor = rectangularSelectionAnchor();
+        pos.caret = rectangularSelectionCaret();
+    } else {
+        pos.anchor = anchor();
+        pos.caret = currentPos();
+    }
+    const sptr_t displayLine = firstVisibleLine();
+    pos.firstVisibleDocLine = docLineFromVisible(displayLine);
+    pos.firstVisibleSubLine = displayLine - visibleFromDocLine(pos.firstVisibleDocLine);
+    pos.firstVisibleWrapCount = wrapCount(pos.firstVisibleDocLine);
+    pos.xOffset = xOffset();
+    return pos;
+}
+
+void SciEdit::restoreViewPosition(const ViewPosition &pos)
+{
+    m_pendingViewPosition.reset();
+
+    // The text may have changed since the position was saved (a reloaded
+    // file): keep everything inside the document.
+    ViewPosition target = pos;
+    target.anchor = qMin(pos.anchor, length());
+    target.caret = qMin(pos.caret, length());
+    target.firstVisibleDocLine = qMin(pos.firstVisibleDocLine, lineCount() - 1);
+
+    if (target.selectionMode == SC_SEL_RECTANGLE || target.selectionMode == SC_SEL_THIN) {
+        // The corners have to be set through the rectangular interface: a
+        // plain range would be rebuilt from whatever corners there were.
+        setRectangularSelectionAnchor(target.anchor);
+        setRectangularSelectionCaret(target.caret);
+    } else {
+        // The selection type has to be in place before the range. Choosing
+        // the type switches on "extend the selection when the caret moves",
+        // so turn that off again afterwards.
+        setSelectionMode(target.selectionMode);
+        setSelection(target.caret, target.anchor);
+    }
+    cancel();
+    chooseCaretX();
+
+    // Word wrap starts every line at the left edge, so the horizontal
+    // offset only has a meaning without it.
+    const bool wrapping = (wrapMode() != SC_WRAP_NONE);
+    if (!wrapping) {
+        setXOffset(target.xOffset);
+    }
+
+    setFirstVisibleLine(visibleFromDocLine(target.firstVisibleDocLine));
+    if (wrapping) {
+        m_pendingViewPosition = target;
+        m_viewPositionRestoreTries = 0;
+    }
+}
+
+void SciEdit::finishViewPositionRestore()
+{
+    if (!m_pendingViewPosition) {
+        return;
+    }
+    const ViewPosition pos = *m_pendingViewPosition;
+
+    if (++m_viewPositionRestoreTries > kViewPositionRestoreMaxTries) {
+        m_pendingViewPosition.reset();
+        return;
+    }
+
+    const sptr_t docLine = docLineFromVisible(firstVisibleLine());
+    if (docLine != pos.firstVisibleDocLine) {
+        // Painted, but the top line is not the saved one yet: align again.
+        setFirstVisibleLine(visibleFromDocLine(pos.firstVisibleDocLine));
+        return;
+    }
+
+    bool done = true;
+    // The saved sub-line only exists where the line wraps the same way. With
+    // a different wrap (another width), aligning the line is as close as it
+    // gets.
+    if (pos.firstVisibleSubLine > 0 && wrapCount(docLine) == pos.firstVisibleWrapCount) {
+        const sptr_t lineTop = visibleFromDocLine(docLine);
+        if (visibleFromDocLine(docLine + 1) - lineTop == pos.firstVisibleWrapCount) {
+            const sptr_t subLine = firstVisibleLine() - lineTop;
+            if (subLine != pos.firstVisibleSubLine) {
+                lineScroll(0, pos.firstVisibleSubLine - subLine);
+            }
+        } else {
+            // The line is not wrapped in the view yet: while it is not, a
+            // sub-line is a whole line. Look again after the next paint.
+            done = false;
+        }
+    }
+    if (done) {
+        m_pendingViewPosition.reset();
+    }
 }

@@ -227,3 +227,17 @@ add_test(NAME editorarea_test COMMAND editorarea_test)
 set_tests_properties(editorarea_test PROPERTIES
     ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
 )
+
+add_executable(viewposition_test)
+target_sources(viewposition_test PRIVATE
+    viewposition_test.cpp
+)
+target_link_libraries(viewposition_test PRIVATE
+    pineapple-notepad-lib
+    Qt6::Test
+    Qt6::Widgets
+)
+add_test(NAME viewposition_test COMMAND viewposition_test)
+set_tests_properties(viewposition_test PROPERTIES
+    ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+)

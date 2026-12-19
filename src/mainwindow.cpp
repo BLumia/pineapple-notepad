@@ -3112,6 +3112,10 @@ bool MainWindow::moveDocumentToView(int docId, int targetGroup, bool clone)
         return true;
     }
 
+    // What the source shows. Taken before anything changes; the top is kept
+    // as a document line since the target view may wrap the text differently.
+    const SciEdit::ViewPosition viewPosition = source->viewPosition();
+
     // Create the target editor while the source editor still exists so that
     // Document::attachEditor() hands over the shared Scintilla document
     // (including the undo history) instead of reloading content from disk.
@@ -3125,6 +3129,11 @@ bool MainWindow::moveDocumentToView(int docId, int targetGroup, bool clone)
         area->ensureSubView();
     }
     area->addEditorToGroup(targetGroup, docId, editor, /*activate=*/true);
+
+    // After the activation: the editor gets its view settings (word wrap in
+    // particular) when it becomes the current one, and the saved top line can
+    // only be mapped onto them once they are in effect.
+    editor->restoreViewPosition(viewPosition);
 
     updateActions();
     return true;
@@ -3263,8 +3272,9 @@ void MainWindow::initEditorForExistingDocument(int docId, SciEdit *editor, SciEd
         return;
     }
 
-    // Zoom, fold contraction, selection and scroll position are view state:
-    // mirror the sibling editor the new one is created after.
+    // Zoom and fold contraction are view state as well: mirror the sibling
+    // editor the new one is created after. (The selection and the top of the
+    // view are restored after the activation, see moveDocumentToView().)
     editor->setZoom(source->zoom());
 
     // Large files have no lexer and therefore nothing to fold.
@@ -3276,10 +3286,6 @@ void MainWindow::initEditorForExistingDocument(int docId, SciEdit *editor, SciEd
             }
         }
     }
-
-    editor->setSelection(source->currentPos(), source->anchor());
-    editor->setFirstVisibleLine(source->firstVisibleLine());
-    editor->setXOffset(source->xOffset());
 }
 
 void MainWindow::recomputeDocumentModified(int docId)
@@ -3876,19 +3882,17 @@ void MainWindow::openCurrentDocumentWithEncoding(const QString &codecName, bool 
         return;
     }
 
-    const sptr_t oldPos = editor->currentPos();
-    const sptr_t oldFirstVisible = editor->firstVisibleLine();
-    const sptr_t oldXOffset = editor->xOffset();
+    // The file is read again into the same editor: show the same place
+    // afterwards. The top is a document line, so it survives text that wraps
+    // differently after being decoded another way.
+    const SciEdit::ViewPosition viewPosition = editor->viewPosition();
 
     if (!doc->loadFromDiskInto(editor, codecName.toLatin1(), withBom, displayName)) {
         QMessageBox::warning(this, tr("Open With Encoding"), tr("Failed to reload file with the selected encoding."));
         return;
     }
 
-    editor->gotoPos(oldPos);
-    editor->setFirstVisibleLine(oldFirstVisible);
-    editor->setXOffset(oldXOffset);
-    editor->scrollCaret();
+    editor->restoreViewPosition(viewPosition);
 
     m_documentManager->setDocumentModified(docId, false);
     m_documentManager->setDocumentEncodingModified(docId, false);

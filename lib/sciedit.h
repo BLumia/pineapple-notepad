@@ -60,6 +60,28 @@ public:
     void setLexer(Scintilla::ILexer5 *lexer, const QString &languageIdOverride, bool colouriseNow = true);
     void setLineNumbersEnabled(bool enabled);
     void setEditorFont(const QFont &font);
+
+    // What an editor shows: the selection and the top of the view. The top is
+    // a document line (plus its wrapped sub-line) rather than a display line,
+    // so another editor that wraps the text differently can show the same
+    // place.
+    struct ViewPosition {
+        sptr_t anchor = 0;
+        sptr_t caret = 0;
+        sptr_t selectionMode = SC_SEL_STREAM;
+        sptr_t firstVisibleDocLine = 0;
+        sptr_t firstVisibleSubLine = 0;
+        sptr_t firstVisibleWrapCount = 0;
+        sptr_t xOffset = 0;
+    };
+
+    ViewPosition viewPosition();
+    // Shows the saved place in this editor. Call it once the editor's view
+    // settings are in effect: the top line is mapped onto the current word
+    // wrap, which is only known then. With word wrap on, the lines are laid
+    // out while painting, so the top line is verified again after painting.
+    void restoreViewPosition(const ViewPosition &pos);
+
     void setThemeId(const QString &themeId);
     void sendColor(unsigned int iMessage, uptr_t wParam, const QColor &col) const;
     void toggleComment();
@@ -260,6 +282,7 @@ private:
     void clearUrlIndicators();
     void openUrlAtIndicatorPosition(sptr_t pos, Scintilla::KeyMod modifiers);
     void scheduleUrlScanIfTriggered();
+    void finishViewPositionRestore();
     void highlightSelectedWord();
     void clearSmartHighlight();
     void highlightBraceMatch();
@@ -285,6 +308,10 @@ private:
     int m_urlScanSuspendCount = 0;
     bool m_urlScanTriggered = false;
     bool m_urlScanForceOnResume = false;
+    // Set by restoreViewPosition() while word wrap is on: the top line is
+    // checked against it after each paint until it is final.
+    std::optional<ViewPosition> m_pendingViewPosition;
+    int m_viewPositionRestoreTries = 0;
     bool m_changeHistoryEnabled = false;
     bool m_smartHighlightEnabled = true;
     bool m_smartHighlightMatchCase = true;

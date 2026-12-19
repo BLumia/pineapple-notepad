@@ -352,7 +352,7 @@ void Document::attachEditor(SciEdit *targetEditor)
     }
 
     if (m_editorRefs.isEmpty()) {
-        m_editorRefs.append({targetEditor, 0, 0, 0});
+        m_editorRefs.append({targetEditor});
         if (!untitled && !filePath.isEmpty()) {
             loadFromDiskInto(targetEditor);
             return;
@@ -367,7 +367,7 @@ void Document::attachEditor(SciEdit *targetEditor)
     } else {
         SciEdit *primary = m_editorRefs.first().editor;
         if (!primary) {
-            m_editorRefs.append({targetEditor, 0, 0, 0});
+            m_editorRefs.append({targetEditor});
             if (!untitled && !filePath.isEmpty()) {
                 loadFromDiskInto(targetEditor);
             }
@@ -388,7 +388,7 @@ void Document::attachEditor(SciEdit *targetEditor)
         const sptr_t docPtr = primary->docPointer();
         targetEditor->setDocPointer(docPtr);
 
-        m_editorRefs.append({targetEditor, 0, 0, 0});
+        m_editorRefs.append({targetEditor});
     }
 }
 
@@ -514,13 +514,11 @@ bool Document::reload(bool preserveViewState)
         return false;
     }
 
-    QVector<QPair<QPointer<SciEdit>, QPair<sptr_t, sptr_t>>> savedPositions;
+    QVector<QPair<QPointer<SciEdit>, SciEdit::ViewPosition>> savedPositions;
     if (preserveViewState) {
         for (const auto &ref : m_editorRefs) {
             if (ref.editor) {
-                savedPositions.append({ref.editor,
-                    {ref.editor->currentPos(),
-                     ref.editor->firstVisibleLine()}});
+                savedPositions.append({ref.editor, ref.editor->viewPosition()});
             }
         }
     }
@@ -531,12 +529,8 @@ bool Document::reload(bool preserveViewState)
 
     if (preserveViewState) {
         for (const auto &pair : savedPositions) {
-            SciEdit *refEditor = pair.first;
-            if (refEditor) {
-                refEditor->gotoPos(pair.second.first);
-                refEditor->setFirstVisibleLine(pair.second.second);
-                refEditor->setXOffset(0);
-                refEditor->scrollCaret();
+            if (pair.first) {
+                pair.first->restoreViewPosition(pair.second);
             }
         }
     }

@@ -13,9 +13,6 @@ class SciEdit;
 struct EditorRef
 {
     QPointer<SciEdit> editor;
-    sptr_t savedCursorPos = 0;
-    sptr_t savedFirstVisibleLine = 0;
-    sptr_t savedXOffset = 0;
 };
 
 class Document
