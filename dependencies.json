@@ -1,21 +1,21 @@
 [
   {
     "x-pn-name": "scintilla",
-    "x-pn-version": "5.6.9",
+    "x-pn-version": "5.7.0",
     "x-pn-patches": ["scintilla/bug2500-thin-line.patch"],
     "type": "file",
-    "url": "https://www.scintilla.org/scintilla569.zip",
-    "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/scintilla/5.6.9/scintilla569.zip"],
-    "sha256": "fddc637afa6e3a9205a5ad67c777d711a921ed2797d792f3034010c1be1539d6",
+    "url": "https://www.scintilla.org/scintilla570.zip",
+    "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/scintilla/5.7.0/scintilla570.zip"],
+    "sha256": "3c295e5d84694b35e5cb7094b78fad617fcc0287390935e381ec2b66d09bb32e",
     "dest": "offline"
   },
   {
     "x-pn-name": "lexilla",
-    "x-pn-version": "5.5.5",
+    "x-pn-version": "5.6.0",
     "type": "file",
-    "url": "https://www.scintilla.org/lexilla555.zip",
-    "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/lexilla/5.5.5/lexilla555.zip"],
-    "sha256": "713ada097b7da0594638e2c5723d8dea486653c23ec2e0c12631df7e5b7f0991",
+    "url": "https://www.scintilla.org/lexilla560.zip",
+    "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/lexilla/5.6.0/lexilla560.zip"],
+    "sha256": "141f6b226e537205ae42ebbc847d912884aff7b6dc3a0b2b63a1225348ac2fb9",
     "dest": "offline"
   },
   {
