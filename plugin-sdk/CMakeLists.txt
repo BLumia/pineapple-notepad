@@ -40,6 +40,9 @@ function(pn_add_plugin target)
         PREFIX ""
         LIBRARY_OUTPUT_DIRECTORY "${PN_PLUGIN_BUILD_DIR}"
         RUNTIME_OUTPUT_DIRECTORY "${PN_PLUGIN_BUILD_DIR}"
+        # Plugins ship their own translations: keep their texts out of the
+        # application's .ts files (which collect every target by default).
+        QT_EXCLUDE_FROM_TRANSLATION ON
     )
     install(TARGETS ${target}
         LIBRARY DESTINATION "${PN_PLUGIN_INSTALL_DIR}"

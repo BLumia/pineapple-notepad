@@ -8,7 +8,10 @@ add_library(pn-csv-core STATIC
     csvcolumnaligner.cpp csvcolumnaligner.h
     csvdelimiterdialog.cpp csvdelimiterdialog.h
 )
-set_target_properties(pn-csv-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(pn-csv-core PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    QT_EXCLUDE_FROM_TRANSLATION ON # translated in pn-csv_sv.ts, not the app's files
+)
 target_include_directories(pn-csv-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pn-csv-core PUBLIC PineappleNotepad::PluginSdk)
 
