@@ -11,7 +11,7 @@
 #include <QVBoxLayout>
 
 namespace {
-enum Column { NameColumn, VersionColumn, StatusColumn };
+enum Column { NameColumn, VersionColumn, StatusColumn, LocationColumn };
 }
 
 PluginsPage::PluginsPage(const QList<PluginManager::PluginInfo> &plugins, QWidget *parent)
@@ -27,10 +27,13 @@ PluginsPage::PluginsPage(const QList<PluginManager::PluginInfo> &plugins, QWidge
 
     m_tree = new QTreeWidget(this);
     m_tree->setRootIsDecorated(false);
-    m_tree->setHeaderLabels({ tr("Plugin"), tr("Version"), tr("Status") });
-    m_tree->header()->setSectionResizeMode(NameColumn, QHeaderView::Stretch);
+    m_tree->setHeaderLabels({ tr("Plugin"), tr("Version"), tr("Status"), tr("Location") });
+    m_tree->header()->setSectionResizeMode(NameColumn, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(VersionColumn, QHeaderView::ResizeToContents);
     m_tree->header()->setSectionResizeMode(StatusColumn, QHeaderView::ResizeToContents);
+    m_tree->header()->setSectionResizeMode(LocationColumn, QHeaderView::Stretch);
+    // Long paths keep their start (folder) and end (file name) visible.
+    m_tree->setTextElideMode(Qt::ElideMiddle);
     layout->addWidget(m_tree, 1);
 
     for (const PluginManager::PluginInfo &info : std::as_const(m_plugins)) {
@@ -46,6 +49,7 @@ PluginsPage::PluginsPage(const QList<PluginManager::PluginInfo> &plugins, QWidge
             status = tr("Not loaded");
         }
         item->setText(StatusColumn, status);
+        item->setText(LocationColumn, QDir::toNativeSeparators(info.filePath));
         QString tooltip = info.description + QStringLiteral("\n\n") + QDir::toNativeSeparators(info.filePath);
         if (!info.error.isEmpty()) {
             tooltip += QStringLiteral("\n\n") + info.error;
