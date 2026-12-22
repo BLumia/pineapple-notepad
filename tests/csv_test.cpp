@@ -2,6 +2,7 @@
  * Tests for CSV parsing, column sorting, column selection and the rainbow
  * CSV lexer.
  */
+#include "csvcolumnaligner.h"
 #include "csvcolumnoutline.h"
 #include "csveditor.h"
 #include "csvlexer.h"
@@ -461,6 +462,101 @@ private slots:
         for (int y = qMax(0, top - 2); y < qMin(img.height(), bottom + 2); ++y) {
             QVERIFY2(!dark(midX, y), qPrintable(u"dark pixel inside at y=%1"_s.arg(y)));
         }
+    }
+
+    void scintillaTabstopAdvance()
+    {
+        // The Scintilla extension on its own: after a character in a flagged
+        // style, text continues at the line's n-th tab stop.
+        std::unique_ptr<SciEdit> e(new SciEdit);
+        e->setText("a,b,c\n");
+        e->resize(400, 100);
+        e->show();
+        e->send(SCI_STARTSTYLING, 0);
+        e->send(SCI_SETSTYLING, 1, 1); // a
+        e->send(SCI_SETSTYLING, 1, 2); // ,
+        e->send(SCI_SETSTYLING, 1, 1); // b
+        e->send(SCI_SETSTYLING, 1, 2); // ,
+        e->send(SCI_SETSTYLING, 1, 1); // c
+        QCOMPARE(e->send(SCI_STYLEGETTABSTOPADVANCE, 2), 0);
+        e->send(SCI_STYLESETTABSTOPADVANCE, 2, 1);
+        QCOMPARE(e->send(SCI_STYLEGETTABSTOPADVANCE, 2), 1);
+        const int bBefore = int(e->pointXFromPosition(2));
+        const int origin = int(e->pointXFromPosition(0));
+        e->send(SCI_ADDTABSTOP, 0, 100);
+        e->send(SCI_ADDTABSTOP, 0, 150);
+        // The layout follows the new stops without other changes.
+        QCOMPARE(int(e->pointXFromPosition(2)) - origin, 100);
+        QCOMPARE(int(e->pointXFromPosition(4)) - origin, 150);
+        // A stop left of the text changes nothing.
+        e->send(SCI_CLEARTABSTOPS, 0);
+        e->send(SCI_ADDTABSTOP, 0, 1);
+        QCOMPARE(int(e->pointXFromPosition(2)), bBefore);
+    }
+
+    void alignColumns()
+    {
+        //                                  rows: "1" "Anna", "22" "Bo", "333" "Cecilia"
+        std::unique_ptr<SciEdit> e(createEditor("ID,Name,Lang\n1,Anna,sv\n22,Bo,en\n333,Cecilia,fi\n"_ba));
+        e->resize(600, 300);
+        e->show();
+        Pn::Editor *pe = e->pluginEditor();
+        auto fieldX = [&](int line, int column) {
+            sptr_t lineStart = 0;
+            const auto fields = CsvEditor::fieldsOnLine(pe, line, ',', &lineStart);
+            return int(e->pointXFromPosition(lineStart + fields[column].start));
+        };
+        const QByteArray before = allText(e.get());
+        QVERIFY(fieldX(1, 1) != fieldX(3, 1));
+
+        CsvColumnAligner aligner;
+        aligner.update(pe, true, 40);
+        for (int column : { 1, 2 }) {
+            for (int line = 1; line < 4; ++line) {
+                QCOMPARE(fieldX(line, column), fieldX(0, column));
+            }
+        }
+        // The widest cell ("Cecilia") is followed by its delimiter and a space.
+        QVERIFY(fieldX(0, 2) > fieldX(3, 1) + int(e->textWidth(CsvLexer::kFirstColumnStyle, "Cecilia,")));
+        QCOMPARE(allText(e.get()), before); // view only
+
+        // Width limit of 5 characters: "Cecilia" no longer fits; its row's
+        // next column is pushed right, the others stay aligned.
+        aligner.update(pe, true, 5);
+        QCOMPARE(fieldX(1, 2), fieldX(0, 2));
+        QCOMPARE(fieldX(2, 2), fieldX(0, 2));
+        QVERIFY(fieldX(3, 2) > fieldX(0, 2));
+
+        // Hidden middle column: the last column aligns right after the first.
+        // (The plugin registers kHiddenStyle as invisible; do that by hand.)
+        e->styleSetVisible(CsvLexer::kHiddenStyle, false);
+        CsvEditor::setHiddenColumns(pe, { 1 });
+        aligner.update(pe, true, 40);
+        for (int line = 1; line < 4; ++line) {
+            QCOMPARE(fieldX(line, 2), fieldX(0, 2));
+        }
+        QCOMPARE(aligner.columnStarts(pe)[1], -1);
+        CsvEditor::setHiddenColumns(pe, {});
+
+        // Off: back to the plain layout.
+        aligner.update(pe, false, 40);
+        QVERIFY(fieldX(1, 1) != fieldX(3, 1));
+        QCOMPARE(e->send(SCI_STYLEGETTABSTOPADVANCE, CsvLexer::kDelimiterStyle), 0);
+    }
+
+    void alignColumnsRightToLeft()
+    {
+        // Arabic cells are measured like any other: the next column still lines up.
+        std::unique_ptr<SciEdit> e(createEditor("a,x\n\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7,y\n"_ba));
+        e->resize(600, 200);
+        e->show();
+        Pn::Editor *pe = e->pluginEditor();
+        CsvColumnAligner aligner;
+        aligner.update(pe, true, 40);
+        sptr_t s0 = 0, s1 = 0;
+        const auto f0 = CsvEditor::fieldsOnLine(pe, 0, ',', &s0);
+        const auto f1 = CsvEditor::fieldsOnLine(pe, 1, ',', &s1);
+        QCOMPARE(int(e->pointXFromPosition(s0 + f0[1].start)), int(e->pointXFromPosition(s1 + f1[1].start)));
     }
 
     void copyLeavesOutHiddenColumns()

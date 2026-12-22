@@ -132,6 +132,20 @@ private slots:
         manager.editorUpdated(&editor, SC_UPDATE_SELECTION);
         QCOMPARE(overlays(), 1); // reused
 
+        // Align Columns: "c" and "dddd" rows put their second column at the same x.
+        editor.setText("c,x\ndddd,y\n");
+        editor.resize(600, 200);
+        editor.show();
+        QAction *align = manager.guiClients().first()->actionCollection()->action(u"csv_align_columns"_s);
+        QVERIFY(align);
+        align->setChecked(true);
+        manager.editorUpdated(&editor, SC_UPDATE_SELECTION);
+        QCOMPARE(editor.send(SCI_STYLEGETTABSTOPADVANCE, 0), 1);
+        QCOMPARE(editor.pointXFromPosition(2), editor.pointXFromPosition(editor.positionFromLine(1) + 5));
+        align->setChecked(false);
+        QCOMPARE(editor.send(SCI_STYLEGETTABSTOPADVANCE, 0), 0);
+        QVERIFY(editor.pointXFromPosition(2) < editor.pointXFromPosition(editor.positionFromLine(1) + 5));
+
         // Hidden columns take no space: with columns 1-2 hidden, "dd" starts
         // right after "a,".
         {

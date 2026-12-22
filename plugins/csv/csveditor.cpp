@@ -125,8 +125,7 @@ bool sortByColumn(Pn::Editor *editor, const Csv::SortOptions &options)
     return true;
 }
 
-namespace {
-QList<Csv::LineField> lineFields(Pn::Editor *editor, sptr_t line, char delimiter, sptr_t *lineStart)
+QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, char delimiter, sptr_t *lineStart)
 {
     *lineStart = positionFromLine(editor, line);
     const sptr_t lineEnd = editor->send(SCI_GETLINEENDPOSITION, line);
@@ -137,7 +136,6 @@ QList<Csv::LineField> lineFields(Pn::Editor *editor, sptr_t line, char delimiter
     }
     return Csv::fieldsInLine(editor->textRange(*lineStart, lineEnd), delimiter, inQuotes, column);
 }
-}
 
 int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter)
 {
@@ -145,7 +143,7 @@ int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter)
     // Line states are only valid once the lexer has styled up to this line.
     editor->send(SCI_COLOURISE, 0, editor->send(SCI_GETLINEENDPOSITION, line));
     sptr_t lineStart = 0;
-    const QList<Csv::LineField> fields = lineFields(editor, line, delimiter, &lineStart);
+    const QList<Csv::LineField> fields = fieldsOnLine(editor, line, delimiter, &lineStart);
     for (const Csv::LineField &f : fields) {
         if (pos - lineStart <= f.end) {
             return f.column;
@@ -163,7 +161,7 @@ QList<Cell> cellsInLines(Pn::Editor *editor, int column, sptr_t firstLine, sptr_
     editor->send(SCI_COLOURISE, 0, editor->send(SCI_GETLINEENDPOSITION, lastLine));
     for (sptr_t line = firstLine; line <= lastLine; ++line) {
         sptr_t lineStart = 0;
-        for (const Csv::LineField &f : lineFields(editor, line, delimiter, &lineStart)) {
+        for (const Csv::LineField &f : fieldsOnLine(editor, line, delimiter, &lineStart)) {
             if (f.column == column) {
                 cells.append({ lineStart + f.start, lineStart + f.end });
             }

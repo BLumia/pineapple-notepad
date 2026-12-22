@@ -1,4 +1,5 @@
 #include "csvplugin.h"
+#include "csvcolumnaligner.h"
 #include "csvcolumnoutline.h"
 #include "csveditor.h"
 #include "csvlexer.h"
@@ -13,6 +14,7 @@
 #include <QAction>
 #include <QCoreApplication>
 #include <QIcon>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QTranslator>
 
@@ -139,6 +141,29 @@ bool CsvPlugin::initialize(Pn::Host *host)
         }
     });
 
+    // Line up columns on screen (the text is unchanged).
+    m_aligner = std::make_unique<CsvColumnAligner>();
+    const KConfigGroup settings = KSharedConfig::openConfig()->group(u"CsvPlugin"_s);
+    m_alignWidthLimit = qBound(1, settings.readEntry("AlignWidthLimit", 40), 1000);
+    m_alignAction = ac->addAction(u"csv_align_columns"_s);
+    m_alignAction->setText(tr("Align Columns"));
+    m_alignAction->setIcon(QIcon::fromTheme(u"format-justify-left"_s));
+    m_alignAction->setCheckable(true);
+    m_alignAction->setChecked(settings.readEntry("AlignColumns", false));
+    connect(m_alignAction, &QAction::toggled, this, [this](bool on) {
+        KSharedConfig::openConfig()->group(u"CsvPlugin"_s).writeEntry("AlignColumns", on); // saved on quit
+        if (m_host) {
+            updateAlignment(m_host->currentEditor());
+            if (m_outline) {
+                m_outline->update(m_host->currentEditor(), m_outlineAction && m_outlineAction->isChecked(), true);
+            }
+        }
+    });
+
+    QAction *alignLimit = ac->addAction(u"csv_align_width_limit"_s);
+    alignLimit->setText(tr("Column Width Limit..."));
+    connect(alignLimit, &QAction::triggered, this, &CsvPlugin::chooseAlignWidthLimit);
+
     m_editActions = { sortAsc, sortDesc, sortDialog };
     m_viewActions = { select, selectNoHeader };
     m_showColumnsAction = showColumns;
@@ -166,6 +191,7 @@ void CsvPlugin::updateState(Pn::Editor *editor)
     if (m_showAllColumnsAction) {
         m_showAllColumnsAction->setEnabled(csv && !CsvEditor::hiddenColumns(editor).isEmpty());
     }
+    updateAlignment(editor);
     if (m_outline && editor) {
         m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), true);
     }
@@ -198,16 +224,45 @@ void CsvPlugin::showColumnsDialog()
 
 void CsvPlugin::editorUpdated(Pn::Editor *editor, int updated)
 {
-    if (!m_outline || !(updated & (SC_UPDATE_SELECTION | SC_UPDATE_TEXT | SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL))) {
+    if (!(updated & (SC_UPDATE_SELECTION | SC_UPDATE_TEXT | SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL))) {
         return;
     }
-    m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), updated & SC_UPDATE_TEXT);
+    updateAlignment(editor, updated & SC_UPDATE_TEXT);
+    if (m_outline) {
+        m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), updated & SC_UPDATE_TEXT);
+    }
+}
+
+void CsvPlugin::updateAlignment(Pn::Editor *editor, bool textChanged)
+{
+    if (m_aligner && editor) {
+        m_aligner->update(editor, m_alignAction && m_alignAction->isChecked(), m_alignWidthLimit, textChanged);
+    }
+}
+
+void CsvPlugin::chooseAlignWidthLimit()
+{
+    bool ok = false;
+    const int limit = QInputDialog::getInt(m_host ? m_host->mainWindow() : nullptr, tr("Column Width Limit"),
+                                           tr("When aligning, make columns at most this many characters wide.\n"
+                                              "Longer cells push the rest of their row to the right."),
+                                           m_alignWidthLimit, 1, 1000, 1, &ok);
+    if (!ok) {
+        return;
+    }
+    m_alignWidthLimit = limit;
+    KSharedConfig::openConfig()->group(u"CsvPlugin"_s).writeEntry("AlignWidthLimit", limit); // saved on quit
+    if (m_host) {
+        updateAlignment(m_host->currentEditor());
+    }
 }
 
 void CsvPlugin::shutdown()
 {
     m_outline.reset();
     m_outlineAction = nullptr;
+    m_aligner.reset();
+    m_alignAction = nullptr;
     m_editActions.clear();
     m_viewActions.clear();
     m_showColumnsAction = nullptr;

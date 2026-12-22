@@ -71,8 +71,26 @@
         <translation>Rama in aktuell kolumn</translation>
     </message>
     <message>
+        <source>Align Columns</source>
+        <translation>Justera kolumner</translation>
+    </message>
+    <message>
+        <source>Column Width Limit...</source>
+        <translation>Maximal kolumnbredd...</translation>
+    </message>
+    <message>
         <source>Showing %1 of %2 columns.</source>
         <translation>Visar %1 av %2 kolumner.</translation>
+    </message>
+    <message>
+        <source>Column Width Limit</source>
+        <translation>Maximal kolumnbredd</translation>
+    </message>
+    <message>
+        <source>When aligning, make columns at most this many characters wide.
+Longer cells push the rest of their row to the right.</source>
+        <translation>Vid justering blir kolumner högst så här många tecken breda.
+Längre celler skjuter resten av raden åt höger.</translation>
     </message>
     <message>
         <source>Sorted by column %1 (header row kept on top).</source>

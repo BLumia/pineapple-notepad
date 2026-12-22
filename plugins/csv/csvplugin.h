@@ -43,4 +43,10 @@ private:
     QAction *m_showAllColumnsAction = nullptr;
     QAction *m_outlineAction = nullptr;
     std::unique_ptr<class CsvColumnOutline> m_outline;
+    std::unique_ptr<class CsvColumnAligner> m_aligner;
+    QAction *m_alignAction = nullptr;
+    int m_alignWidthLimit = 40;
+
+    void updateAlignment(Pn::Editor *editor, bool textChanged = false);
+    void chooseAlignWidthLimit();
 };

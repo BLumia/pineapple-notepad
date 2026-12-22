@@ -42,6 +42,11 @@ struct Cell {
     sptr_t end = 0;
 };
 
+// Fields on one line, continuing a quoted field from earlier lines (uses
+// the CSV lexer's line state; style up to the line first). lineStart
+// receives the line's start position.
+QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, char delimiter, sptr_t *lineStart);
+
 // Column of the field at pos, read from that line only (uses the CSV lexer's
 // line state for quoted fields continued from earlier lines). -1 if unknown.
 int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter);
