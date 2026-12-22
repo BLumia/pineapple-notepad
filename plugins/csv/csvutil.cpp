@@ -180,6 +180,34 @@ QList<Record> parseRecords(QByteArrayView text, char delimiter)
     return records;
 }
 
+QList<LineField> fieldsInLine(QByteArrayView line, char delimiter, bool startInQuotes, int startColumn)
+{
+    QList<LineField> fields;
+    int column = startColumn;
+    bool inQuotes = startInQuotes;
+    qsizetype fieldStart = 0;
+    for (qsizetype i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (inQuotes) {
+            if (c == '"') {
+                if (i + 1 < line.size() && line[i + 1] == '"') {
+                    ++i;
+                } else {
+                    inQuotes = false;
+                }
+            }
+        } else if (c == '"' && i == fieldStart) {
+            inQuotes = true;
+        } else if (c == delimiter) {
+            fields.append({ column, fieldStart, i });
+            ++column;
+            fieldStart = i + 1;
+        }
+    }
+    fields.append({ column, fieldStart, line.size() });
+    return fields;
+}
+
 QString fieldValue(QByteArrayView text, const Field &field)
 {
     QByteArrayView raw = text.sliced(field.start, field.end - field.start);

@@ -2,6 +2,7 @@
  * Tests for CSV parsing, column sorting, column selection and the rainbow
  * CSV lexer.
  */
+#include "csvcolumnoutline.h"
 #include "csveditor.h"
 #include "csvlexer.h"
 #include "csvutil.h"
@@ -335,6 +336,94 @@ private slots:
         QCOMPARE(e->styleAt(0), CsvLexer::kFirstColumnStyle);
         // Text is never changed.
         QCOMPARE(allText(e.get()), "a,b,c\n"_ba);
+    }
+
+    void fieldsInLine()
+    {
+        const QList<Csv::LineField> f = Csv::fieldsInLine("a,\"b,c\",,d", ',');
+        QCOMPARE(f.size(), 4);
+        QCOMPARE(f[1].column, 1);
+        QCOMPARE(f[1].start, 2);
+        QCOMPARE(f[1].end, 7);   // quotes included
+        QCOMPARE(f[2].start, f[2].end); // empty field
+        QCOMPARE(f[3].column, 3);
+        // Continuing a quoted field from the previous line, in column 2.
+        const QList<Csv::LineField> g = Csv::fieldsInLine("y\",z", ',', true, 2);
+        QCOMPARE(g.size(), 2);
+        QCOMPARE(g[0].column, 2);
+        QCOMPARE(g[0].end, 2);
+        QCOMPARE(g[1].column, 3);
+    }
+
+    void columnAtPositionAndCells()
+    {
+        //                                    0123456 789
+        std::unique_ptr<SciEdit> e(createEditor("id,name,\"multi\nline\",x\n1,Bo,c,d\n"_ba));
+        Pn::Editor *pe = e->pluginEditor();
+        QCOMPARE(CsvEditor::columnAtPosition(pe, 0, ','), 0);
+        QCOMPARE(CsvEditor::columnAtPosition(pe, 2, ','), 0); // right after "id"
+        QCOMPARE(CsvEditor::columnAtPosition(pe, 3, ','), 1);
+        const sptr_t line1 = e->positionFromLine(1);
+        QCOMPARE(CsvEditor::columnAtPosition(pe, line1 + 1, ','), 2); // in "line"
+        QCOMPARE(CsvEditor::columnAtPosition(pe, line1 + 7, ','), 3); // x
+        const sptr_t line2 = e->positionFromLine(2);
+        QCOMPARE(CsvEditor::columnAtPosition(pe, line2 + 3, ','), 1); // Bo
+
+        const QList<CsvEditor::Cell> cells = CsvEditor::cellsInLines(pe, 2, 0, 2, ',');
+        QCOMPARE(cells.size(), 3); // both parts of the multi-line field, and "c"
+        QCOMPARE(e->get_text_range(int(cells[0].start), int(cells[0].end)), "\"multi"_ba);
+        QCOMPARE(e->get_text_range(int(cells[1].start), int(cells[1].end)), "line\""_ba);
+        QCOMPARE(e->get_text_range(int(cells[2].start), int(cells[2].end)), "c"_ba);
+    }
+
+    void outlineCurrentColumn()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("ID,Name,Lang\n1,Anna,sv\n2,Bo,en\n"_ba));
+        e->resize(600, 300);
+        Pn::Editor *pe = e->pluginEditor();
+        const int ind = 12;
+        CsvColumnOutline outline(ind);
+        auto outlined = [&]() {
+            QList<QByteArray> texts;
+            for (sptr_t pos = 0; pos < e->length();) {
+                const sptr_t end = e->indicatorEnd(ind, pos);
+                if (e->indicatorValueAt(ind, pos)) {
+                    texts.append(e->get_text_range(int(pos), int(end)));
+                }
+                if (end <= pos) {
+                    break;
+                }
+                pos = end;
+            }
+            return texts;
+        };
+
+        e->gotoPos(4); // in "Name"
+        outline.update(pe, true);
+        QCOMPARE(outlined(), (QList<QByteArray>{ "Name", "Anna", "Bo" }));
+        QCOMPARE(e->indicStyle(ind), INDIC_STRAIGHTBOX);
+
+        e->gotoPos(e->positionFromLine(2) + 6); // in "en"
+        outline.update(pe, true);
+        QCOMPARE(outlined(), (QList<QByteArray>{ "Lang", "sv", "en" }));
+
+        // Hidden column: no outline.
+        CsvEditor::setHiddenColumns(pe, { 2 });
+        outline.update(pe, true, true);
+        QVERIFY(outlined().isEmpty());
+        CsvEditor::setHiddenColumns(pe, {});
+
+        // Disabled: removed.
+        outline.update(pe, true, true);
+        QCOMPARE(outlined().size(), 3);
+        outline.update(pe, false);
+        QVERIFY(outlined().isEmpty());
+
+        // Not the CSV lexer: removed too.
+        outline.update(pe, true, true);
+        e->setILexer(0);
+        outline.update(pe, true);
+        QVERIFY(outlined().isEmpty());
     }
 
     void copyLeavesOutHiddenColumns()

@@ -7,6 +7,8 @@
 
 #include <QStringList>
 
+#include <Scintilla.h> // sptr_t
+
 namespace Pn { class Editor; }
 
 namespace CsvEditor
@@ -34,6 +36,18 @@ bool sortsSelection(Pn::Editor *editor);
 // several lines only those lines are sorted, and options.hasHeader is
 // ignored. Returns false if nothing was changed.
 bool sortByColumn(Pn::Editor *editor, const Csv::SortOptions &options);
+
+struct Cell {
+    sptr_t start = 0;
+    sptr_t end = 0;
+};
+
+// Column of the field at pos, read from that line only (uses the CSV lexer's
+// line state for quoted fields continued from earlier lines). -1 if unknown.
+int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter);
+
+// The document ranges of column's fields on lines firstLine..lastLine.
+QList<Cell> cellsInLines(Pn::Editor *editor, int column, sptr_t firstLine, sptr_t lastLine, char delimiter);
 
 // Whether the editor uses the CSV lexer (needed to hide columns).
 bool isCsvLexer(Pn::Editor *editor);

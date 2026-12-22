@@ -67,6 +67,10 @@
         <translation>Alla kolumner visas.</translation>
     </message>
     <message>
+        <source>Outline Current Column</source>
+        <translation>Rama in aktuell kolumn</translation>
+    </message>
+    <message>
         <source>Showing %1 of %2 columns.</source>
         <translation>Visar %1 av %2 kolumner.</translation>
     </message>

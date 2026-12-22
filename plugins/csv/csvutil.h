@@ -45,6 +45,20 @@ QList<Record> parseRecords(QByteArrayView text, char delimiter);
 // Field value with surrounding quotes removed and "" unescaped.
 QString fieldValue(QByteArrayView text, const Field &field);
 
+// A field, or the part of it, on one line. [start, end) is relative to the
+// line, quotes included.
+struct LineField {
+    int column = 0;
+    qsizetype start = 0;
+    qsizetype end = 0;
+};
+
+// Split one line (without its line break) into fields. startInQuotes and
+// startColumn describe the state at the start of the line, for a quoted field
+// continued from the previous line.
+QList<LineField> fieldsInLine(QByteArrayView line, char delimiter, bool startInQuotes = false,
+                              int startColumn = 0);
+
 // Index of the field containing offset (a delimiter belongs to the field
 // before it), or -1 when offset lies outside the record.
 int columnAtOffset(const Record &record, qsizetype offset);

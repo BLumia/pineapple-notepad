@@ -173,6 +173,25 @@ void PluginManager::updateState()
     }
 }
 
+void PluginManager::editorUpdated(SciEdit *editor, int updated)
+{
+    if (!editor || m_shutDown) {
+        return;
+    }
+    Pn::Editor *pluginEditor = editor->pluginEditor();
+    for (Pn::Plugin *plugin : std::as_const(m_plugins)) {
+        plugin->editorUpdated(pluginEditor, updated);
+    }
+}
+
+int PluginManager::allocateIndicator()
+{
+    if (m_nextIndicator > kLastPluginIndicator) {
+        return -1;
+    }
+    return m_nextIndicator++;
+}
+
 void PluginManager::shutdown()
 {
     if (m_shutDown) {

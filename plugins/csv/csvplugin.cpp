@@ -1,10 +1,13 @@
 #include "csvplugin.h"
+#include "csvcolumnoutline.h"
 #include "csveditor.h"
 #include "csvlexer.h"
 #include "csvcolumnsdialog.h"
 #include "csvsortdialog.h"
 
 #include <KActionCollection>
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <KXMLGUIClient>
 
 #include <QAction>
@@ -122,6 +125,25 @@ bool CsvPlugin::initialize(Pn::Host *host)
         }
     });
 
+    // Outline the caret's column. The indicator may be unavailable if other
+    // plugins took them all; then the action stays disabled.
+    const int indicator = host->allocateIndicator();
+    if (indicator >= 0) {
+        m_outline = std::make_unique<CsvColumnOutline>(indicator);
+    }
+    m_outlineAction = ac->addAction(u"csv_outline_column"_s);
+    m_outlineAction->setText(tr("Outline Current Column"));
+    m_outlineAction->setCheckable(true);
+    m_outlineAction->setChecked(KSharedConfig::openConfig()->group(u"CsvPlugin"_s).readEntry("OutlineCurrentColumn", true));
+    m_outlineAction->setEnabled(m_outline != nullptr);
+    connect(m_outlineAction, &QAction::toggled, this, [this](bool on) {
+        KConfigGroup group = KSharedConfig::openConfig()->group(u"CsvPlugin"_s);
+        group.writeEntry("OutlineCurrentColumn", on); // saved on quit
+        if (m_outline && m_host) {
+            m_outline->update(m_host->currentEditor(), on, true);
+        }
+    });
+
     m_editActions = { sortAsc, sortDesc, sortDialog };
     m_viewActions = { select, selectNoHeader };
     m_showColumnsAction = showColumns;
@@ -148,6 +170,9 @@ void CsvPlugin::updateState(Pn::Editor *editor)
     }
     if (m_showAllColumnsAction) {
         m_showAllColumnsAction->setEnabled(csv && !CsvEditor::hiddenColumns(editor).isEmpty());
+    }
+    if (m_outline && editor) {
+        m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), true);
     }
 }
 
@@ -176,8 +201,19 @@ void CsvPlugin::showColumnsDialog()
         : tr("Showing %1 of %2 columns.").arg(count - hidden.size()).arg(count), 4000);
 }
 
+void CsvPlugin::editorUpdated(Pn::Editor *editor, int updated)
+{
+    // Ignore SC_UPDATE_CONTENT alone: drawing the outline raises it.
+    if (!m_outline || !(updated & (SC_UPDATE_SELECTION | SC_UPDATE_TEXT | SC_UPDATE_V_SCROLL))) {
+        return;
+    }
+    m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), updated & SC_UPDATE_TEXT);
+}
+
 void CsvPlugin::shutdown()
 {
+    m_outline.reset();
+    m_outlineAction = nullptr;
     m_editActions.clear();
     m_viewActions.clear();
     m_showColumnsAction = nullptr;

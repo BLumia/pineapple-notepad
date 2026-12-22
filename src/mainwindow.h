@@ -188,6 +188,7 @@ private:
     StatusLabel *m_overTypeStatusLabel;
     QMetaObject::Connection m_cursorPosConnection;
     QMetaObject::Connection m_textChangedConnection;
+    QMetaObject::Connection m_updateUiConnection;
     FindReplaceController *m_findReplaceController = nullptr;
     PluginManager *m_pluginManager = nullptr;
     SearchResultsDock *m_searchResultsDock = nullptr;

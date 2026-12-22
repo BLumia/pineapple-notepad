@@ -3962,6 +3962,7 @@ void MainWindow::onCurrentEditorChanged(SciEdit *editor)
     
     disconnect(m_cursorPosConnection);
     disconnect(m_textChangedConnection);
+    disconnect(m_updateUiConnection);
     if (editor) {
         applySettingsToEditor(editor);
         m_cursorPosConnection = connect(editor, &SciEdit::cursorPosChanged, this, [this](int, int) {
@@ -3975,6 +3976,10 @@ void MainWindow::onCurrentEditorChanged(SciEdit *editor)
             updateDocumentStatsLabel(m_viewManager->currentEditor());
             updateEditActions();
         });
+        m_updateUiConnection = connect(editor, &ScintillaEditBase::updateUi, this, [this, editor](Scintilla::Update updated) {
+            m_pluginManager->editorUpdated(editor, static_cast<int>(updated));
+        });
+        m_pluginManager->editorUpdated(editor, SC_UPDATE_CONTENT | SC_UPDATE_SELECTION);
         updateCursorStatusLabel(editor);
         updateDocumentStatsLabel(editor);
         m_viewManager->setFocusedEditor(editor);

@@ -21,6 +21,7 @@ public:
 
     bool initialize(Pn::Host *host) override;
     void updateState(Pn::Editor *editor) override;
+    void editorUpdated(Pn::Editor *editor, int updated) override;
     void shutdown() override;
 
     // The language entry registered for CSV files (exposed for tests).
@@ -40,4 +41,6 @@ private:
     QList<QAction *> m_viewActions;   // need any document
     QAction *m_showColumnsAction = nullptr;
     QAction *m_showAllColumnsAction = nullptr;
+    QAction *m_outlineAction = nullptr;
+    std::unique_ptr<class CsvColumnOutline> m_outline;
 };

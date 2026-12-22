@@ -58,6 +58,13 @@ public:
 
     // Forward the current editor state to every loaded plugin.
     void updateState();
+    // Forward an editor update (SC_UPDATE_* flags) to every loaded plugin.
+    void editorUpdated(SciEdit *editor, int updated);
+
+    // Indicators handed out by allocateIndicator().
+    static constexpr int kFirstPluginIndicator = 12;
+    static constexpr int kLastPluginIndicator = 19;
+
     // Let every plugin release its resources. Called by the destructor too.
     void shutdown();
 
@@ -68,6 +75,7 @@ public:
     void showStatusMessage(const QString &message, int timeoutMs = 0) override;
     void registerLexer(const Pn::LexerRegistration &lexer) override;
     void registerLanguages(const QJsonObject &languages) override;
+    int allocateIndicator() override;
     void addGuiClient(KXMLGUIClient *client) override;
 
 private:
@@ -79,4 +87,5 @@ private:
     std::function<SciEdit *()> m_currentEditor;
     std::function<void(const QString &, int)> m_statusHandler;
     bool m_shutDown = false;
+    int m_nextIndicator = kFirstPluginIndicator;
 };

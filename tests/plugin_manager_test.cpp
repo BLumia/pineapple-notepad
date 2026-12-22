@@ -112,6 +112,27 @@ private slots:
         sort->trigger();
         QCOMPARE(editor.get_text_range(0, editor.textLength()), QByteArray("n\n1\n2\n3\n"));
 
+        // The caret's column is outlined after an editor update, with an
+        // indicator from the plugin range.
+        editor.setText("a,b\nc,d\n");
+        editor.gotoPos(2);
+        QAction *outline = manager.guiClients().first()->actionCollection()->action(u"csv_outline_column"_s);
+        QVERIFY(outline && outline->isEnabled());
+        outline->setChecked(true);
+        manager.editorUpdated(&editor, SC_UPDATE_SELECTION);
+        const int ind = PluginManager::kFirstPluginIndicator;
+        QVERIFY(editor.indicatorValueAt(ind, 2));
+        QVERIFY(!editor.indicatorValueAt(ind, 0));
+        QVERIFY(editor.indicatorValueAt(ind, 6));
+        // SC_UPDATE_CONTENT alone (raised by drawing) does not redraw.
+        editor.gotoPos(0);
+        manager.editorUpdated(&editor, SC_UPDATE_CONTENT);
+        QVERIFY(editor.indicatorValueAt(ind, 2));
+        outline->setChecked(false);
+        QVERIFY(!editor.indicatorValueAt(ind, 2));
+        outline->setChecked(true);
+        QVERIFY(editor.indicatorValueAt(ind, 0));
+
         // Hidden columns take no space: with columns 1-2 hidden, "dd" starts
         // right after "a,".
         {

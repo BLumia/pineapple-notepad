@@ -4,6 +4,7 @@ add_library(pn-csv-core STATIC
     csvutil.cpp csvutil.h
     csvlexer.cpp csvlexer.h
     csveditor.cpp csveditor.h
+    csvcolumnoutline.cpp csvcolumnoutline.h
 )
 set_target_properties(pn-csv-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(pn-csv-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

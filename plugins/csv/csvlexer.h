@@ -27,6 +27,14 @@ inline constexpr int kHiddenStyle = kFirstColumnStyle + kColumnStyleCount;
 inline constexpr char kDelimiterProperty[] = "lexer.csv.delimiter";
 inline constexpr char kHiddenColumnsProperty[] = "lexer.csv.hidden.columns";
 
+// The lexer's line state (SCI_GETLINESTATE) at the end of a line, i.e. the
+// state at the start of the next one: inside a quoted field, and its column.
+inline void decodeLineState(int state, bool *inQuotes, int *column)
+{
+    *inQuotes = (state & 1) != 0;
+    *column = *inQuotes ? (state >> 2) : 0;
+}
+
 // Background colour of a column style, tinted towards the given editor
 // background so it fits both light and dark themes.
 QColor columnBackground(int columnStyleIndex, const QColor &editorBackground);
