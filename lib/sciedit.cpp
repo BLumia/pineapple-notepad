@@ -39,6 +39,10 @@
 
 Q_LOGGING_CATEGORY(lcSciEdit, "pnotepad.sciedit")
 
+// Alpha of the text-coloured current-line tint used over coloured style
+// backgrounds (see applyLexerStyles()), about 12%.
+static constexpr sptr_t kTranslucentCaretLineAlpha = 0x1F;
+
 static sptr_t toBgr(const QColor &color) {
     return (color.blue() << 16) | (color.green() << 8) | color.red();
 }
@@ -1122,6 +1126,9 @@ void SciEdit::applyTheme()
 
     setElementColour(SC_ELEMENT_CARET_LINE_BACK, toBgr(caretLineBg) | 0xFF000000);
     setCaretLineFrame(0);
+    // Opaque; applyLexerStyles() makes it translucent for lexers that colour
+    // style backgrounds.
+    setCaretLineLayer(SC_LAYER_BASE);
 
     updateLineNumberMarginWidth();
     applyLexerStyles();
@@ -1870,6 +1877,14 @@ void SciEdit::applyLexerStyles()
                 styleSetBack(styleId, toBgr(color));
             }
         }
+        // An opaque current-line highlight would hide those backgrounds on the
+        // caret line. Draw a faint layer of the text colour under the text
+        // instead: it darkens (light themes) or lightens (dark themes) the
+        // line while every column keeps its own hue. The theme's current-line
+        // colour is close to the background and would bleach the colours.
+        const QColor textColor = roleColor(QStringLiteral("Normal"));
+        setCaretLineLayer(SC_LAYER_UNDER_TEXT);
+        setElementColour(SC_ELEMENT_CARET_LINE_BACK, toBgr(textColor) | (kTranslucentCaretLineAlpha << 24));
     }
 }
 
