@@ -230,6 +230,46 @@ private slots:
         QCOMPARE(allText(e.get()), "id,name\n3,c\n1,a\n2,b\n"_ba);
     }
 
+    // Fields starting with right-to-left text used to measure as ~0 px wide
+    // on Qt, so the next fields were drawn over them (see
+    // cmake/patches/scintilla/qt-rtl-text-measure.patch).
+    void rightToLeftFieldsDoNotOverlap()
+    {
+        const QByteArray line = "2,\xd8\xa3\xd8\xad\xd9\x85\xd8\xaf \xd9\x85\xd8\xad\xd9\x85\xd8\xaf,"
+                                "Arabiska,\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7!,890.0\n"_ba;
+        QList<sptr_t> fieldStarts;
+        for (qsizetype i = 0; i < line.size(); ++i) {
+            if (i == 0 || line[i - 1] == ',') {
+                fieldStarts.append(i);
+            }
+        }
+        fieldStarts.append(line.size() - 1); // end of line
+
+        auto positions = [&](bool csv) {
+            std::unique_ptr<SciEdit> e(new SciEdit);
+            e->setText(line.constData());
+            if (csv) {
+                e->setLexer(createCsvLexer(), QStringLiteral("csv"));
+                e->colourise(0, -1);
+            }
+            e->resize(900, 100);
+            e->show();
+            QList<int> xs;
+            for (sptr_t pos : fieldStarts) {
+                xs.append(int(e->pointXFromPosition(pos)));
+            }
+            return xs;
+        };
+
+        const QList<int> plain = positions(false);
+        const QList<int> styled = positions(true);
+        for (qsizetype i = 1; i < styled.size(); ++i) {
+            QVERIFY2(styled[i] > styled[i - 1], qPrintable(u"field %1 starts at %2, before field %3 at %4"_s
+                                                               .arg(i).arg(styled[i]).arg(i - 1).arg(styled[i - 1])));
+            QVERIFY(std::abs(styled[i] - plain[i]) <= 2);
+        }
+    }
+
     void sortSelectedLinesOnly()
     {
         std::unique_ptr<SciEdit> e(createEditor("9\n3\n2\n1\n0\n"_ba));
