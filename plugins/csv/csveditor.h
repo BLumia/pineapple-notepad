@@ -15,7 +15,12 @@ namespace CsvEditor
 {
 // The delimiter in use: the CSV lexer's forced delimiter if set, otherwise
 // the one detected from the document.
-char delimiter(Pn::Editor *editor);
+QByteArray delimiter(Pn::Editor *editor);
+
+// The delimiter forced for this editor (empty: auto-detect), and setting it.
+// Requires the CSV lexer.
+QByteArray forcedDelimiter(Pn::Editor *editor);
+void setForcedDelimiter(Pn::Editor *editor, const QByteArray &delimiter);
 
 // Column index of the field at the caret, or -1 (empty document).
 int currentColumn(Pn::Editor *editor);
@@ -45,14 +50,14 @@ struct Cell {
 // Fields on one line, continuing a quoted field from earlier lines (uses
 // the CSV lexer's line state; style up to the line first). lineStart
 // receives the line's start position.
-QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, char delimiter, sptr_t *lineStart);
+QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, QByteArrayView delimiter, sptr_t *lineStart);
 
 // Column of the field at pos, read from that line only (uses the CSV lexer's
 // line state for quoted fields continued from earlier lines). -1 if unknown.
-int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter);
+int columnAtPosition(Pn::Editor *editor, sptr_t pos, QByteArrayView delimiter);
 
 // The document ranges of column's fields on lines firstLine..lastLine.
-QList<Cell> cellsInLines(Pn::Editor *editor, int column, sptr_t firstLine, sptr_t lastLine, char delimiter);
+QList<Cell> cellsInLines(Pn::Editor *editor, int column, sptr_t firstLine, sptr_t lastLine, QByteArrayView delimiter);
 
 // Whether the editor uses the CSV lexer (needed to hide columns).
 bool isCsvLexer(Pn::Editor *editor);

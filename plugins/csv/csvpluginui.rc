@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gui name="pineapple-notepad-csv"
-     version="4"
+     version="5"
      xmlns="http://www.kde.org/standards/kxmlgui/1.0"
      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
      xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0
@@ -14,6 +14,8 @@
         <Separator/>
         <Action name="csv_select_column" />
         <Action name="csv_select_column_no_header" />
+        <Separator/>
+        <Action name="csv_set_delimiter" />
         <Separator/>
         <Action name="csv_show_columns" />
         <Action name="csv_show_all_columns" />

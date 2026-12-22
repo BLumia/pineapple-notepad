@@ -3,6 +3,7 @@
  * CSV lexer.
  */
 #include "csvcolumnaligner.h"
+#include "csvdelimiterdialog.h"
 #include "csvcolumnoutline.h"
 #include "csveditor.h"
 #include "csvlexer.h"
@@ -45,7 +46,7 @@ private:
         o.type = type;
         o.descending = descending;
         o.hasHeader = header;
-        return Csv::sortRecords(text, Csv::detectDelimiter(text), o, "\n");
+        return Csv::sortRecords(text, QByteArray(1, Csv::detectDelimiter(text)), o, "\n");
     }
 
 private slots:
@@ -71,7 +72,7 @@ private slots:
     void parseRecords()
     {
         const QByteArray text = "a,\"b,1\",c\r\n\"multi\nline\",\"q\"\"x\"\n,\n"_ba;
-        const auto records = Csv::parseRecords(text, ',');
+        const auto records = Csv::parseRecords(text, ",");
         QCOMPARE(records.size(), 3);
         QCOMPARE(records[0].fields.size(), 3);
         QCOMPARE(Csv::fieldValue(text, records[0].fields[1]), u"b,1"_s);
@@ -85,7 +86,7 @@ private slots:
     void columnAtOffset()
     {
         const QByteArray text = "aa,bb,cc"_ba;
-        const auto records = Csv::parseRecords(text, ',');
+        const auto records = Csv::parseRecords(text, ",");
         QCOMPARE(Csv::columnAtOffset(records[0], 0), 0);
         QCOMPARE(Csv::columnAtOffset(records[0], 2), 0); // on the delimiter
         QCOMPARE(Csv::columnAtOffset(records[0], 3), 1);
@@ -159,7 +160,7 @@ private slots:
     void sortDateTimeWithHeader()
     {
         const QByteArray text = "name;when\nx;2024-03-01\ny;2023-12-24 18:00\nz;2024-01-15\n"_ba;
-        const auto records = Csv::parseRecords(text, ';');
+        const auto records = Csv::parseRecords(text, ";");
         QVERIFY(Csv::guessHasHeader(text, records));
         QCOMPARE(sorted(text, 1, Csv::SortType::Auto, false, true),
                  "name;when\ny;2023-12-24 18:00\nz;2024-01-15\nx;2024-03-01\n"_ba);
@@ -341,7 +342,7 @@ private slots:
 
     void fieldsInLine()
     {
-        const QList<Csv::LineField> f = Csv::fieldsInLine("a,\"b,c\",,d", ',');
+        const QList<Csv::LineField> f = Csv::fieldsInLine("a,\"b,c\",,d", ",");
         QCOMPARE(f.size(), 4);
         QCOMPARE(f[1].column, 1);
         QCOMPARE(f[1].start, 2);
@@ -349,7 +350,7 @@ private slots:
         QCOMPARE(f[2].start, f[2].end); // empty field
         QCOMPARE(f[3].column, 3);
         // Continuing a quoted field from the previous line, in column 2.
-        const QList<Csv::LineField> g = Csv::fieldsInLine("y\",z", ',', true, 2);
+        const QList<Csv::LineField> g = Csv::fieldsInLine("y\",z", ",", true, 2);
         QCOMPARE(g.size(), 2);
         QCOMPARE(g[0].column, 2);
         QCOMPARE(g[0].end, 2);
@@ -361,16 +362,16 @@ private slots:
         //                                    0123456 789
         std::unique_ptr<SciEdit> e(createEditor("id,name,\"multi\nline\",x\n1,Bo,c,d\n"_ba));
         Pn::Editor *pe = e->pluginEditor();
-        QCOMPARE(CsvEditor::columnAtPosition(pe, 0, ','), 0);
-        QCOMPARE(CsvEditor::columnAtPosition(pe, 2, ','), 0); // right after "id"
-        QCOMPARE(CsvEditor::columnAtPosition(pe, 3, ','), 1);
+        QCOMPARE(CsvEditor::columnAtPosition(pe, 0, ","), 0);
+        QCOMPARE(CsvEditor::columnAtPosition(pe, 2, ","), 0); // right after "id"
+        QCOMPARE(CsvEditor::columnAtPosition(pe, 3, ","), 1);
         const sptr_t line1 = e->positionFromLine(1);
-        QCOMPARE(CsvEditor::columnAtPosition(pe, line1 + 1, ','), 2); // in "line"
-        QCOMPARE(CsvEditor::columnAtPosition(pe, line1 + 7, ','), 3); // x
+        QCOMPARE(CsvEditor::columnAtPosition(pe, line1 + 1, ","), 2); // in "line"
+        QCOMPARE(CsvEditor::columnAtPosition(pe, line1 + 7, ","), 3); // x
         const sptr_t line2 = e->positionFromLine(2);
-        QCOMPARE(CsvEditor::columnAtPosition(pe, line2 + 3, ','), 1); // Bo
+        QCOMPARE(CsvEditor::columnAtPosition(pe, line2 + 3, ","), 1); // Bo
 
-        const QList<CsvEditor::Cell> cells = CsvEditor::cellsInLines(pe, 2, 0, 2, ',');
+        const QList<CsvEditor::Cell> cells = CsvEditor::cellsInLines(pe, 2, 0, 2, ",");
         QCOMPARE(cells.size(), 3); // both parts of the multi-line field, and "c"
         QCOMPARE(e->get_text_range(int(cells[0].start), int(cells[0].end)), "\"multi"_ba);
         QCOMPARE(e->get_text_range(int(cells[1].start), int(cells[1].end)), "line\""_ba);
@@ -503,7 +504,7 @@ private slots:
         Pn::Editor *pe = e->pluginEditor();
         auto fieldX = [&](int line, int column) {
             sptr_t lineStart = 0;
-            const auto fields = CsvEditor::fieldsOnLine(pe, line, ',', &lineStart);
+            const auto fields = CsvEditor::fieldsOnLine(pe, line, ",", &lineStart);
             return int(e->pointXFromPosition(lineStart + fields[column].start));
         };
         const QByteArray before = allText(e.get());
@@ -554,9 +555,90 @@ private slots:
         CsvColumnAligner aligner;
         aligner.update(pe, true, 40);
         sptr_t s0 = 0, s1 = 0;
-        const auto f0 = CsvEditor::fieldsOnLine(pe, 0, ',', &s0);
-        const auto f1 = CsvEditor::fieldsOnLine(pe, 1, ',', &s1);
+        const auto f0 = CsvEditor::fieldsOnLine(pe, 0, ",", &s0);
+        const auto f1 = CsvEditor::fieldsOnLine(pe, 1, ",", &s1);
         QCOMPARE(int(e->pointXFromPosition(s0 + f0[1].start)), int(e->pointXFromPosition(s1 + f1[1].start)));
+    }
+
+    void delimiterDialog()
+    {
+        // Preselects the forced delimiter; "Other" round-trips escapes.
+        QCOMPARE(CsvDelimiterDialog(""_ba, ";"_ba).delimiter(), QByteArray());
+        QCOMPARE(CsvDelimiterDialog(";"_ba, ","_ba).delimiter(), ";"_ba);
+        QCOMPARE(CsvDelimiterDialog("\t"_ba, ","_ba).delimiter(), "\t"_ba);
+        QCOMPARE(CsvDelimiterDialog("\t|"_ba, ","_ba).delimiter(), "\t|"_ba);
+        QCOMPARE(CsvDelimiterDialog::describe("\t"), CsvDelimiterDialog::tr("Tab"));
+        QCOMPARE(CsvDelimiterDialog::describe("::"), u"\u201C::\u201D"_s);
+    }
+
+    void delimiterProperty()
+    {
+        QCOMPARE(Csv::delimiterFromProperty(""), QByteArray());
+        QCOMPARE(Csv::delimiterFromProperty("tab"), "\t"_ba);
+        QCOMPARE(Csv::delimiterFromProperty("\\t"), "\t"_ba);
+        QCOMPARE(Csv::delimiterFromProperty("::"), "::"_ba);
+        QCOMPARE(Csv::delimiterFromProperty("\\t|"), "\t|"_ba);
+        QCOMPARE(Csv::delimiterFromProperty("a\\\\b"), "a\\b"_ba);
+        QCOMPARE(Csv::delimiterFromProperty("x\ny"), "xy"_ba);
+        for (const QByteArray d : { ","_ba, "\t"_ba, "::"_ba, "\t|"_ba, "a\\b"_ba, "\\t"_ba }) {
+            QCOMPARE(Csv::delimiterFromProperty(Csv::delimiterToProperty(d)), d);
+        }
+    }
+
+    void multiCharacterDelimiter()
+    {
+        const QByteArray text = "a::\"b::c\"::d\n1::2::3\n";
+        const auto records = Csv::parseRecords(text, "::");
+        QCOMPARE(records.size(), 2);
+        QCOMPARE(records[0].fields.size(), 3);
+        QCOMPARE(Csv::fieldValue(text, records[0].fields[1]), u"b::c"_s);
+        QCOMPARE(Csv::fieldValue(text, records[1].fields[2]), u"3"_s);
+        const auto f = Csv::fieldsInLine("x::yy::z", "::");
+        QCOMPARE(f.size(), 3);
+        QCOMPARE(f[1].start, 3);
+        QCOMPARE(f[1].end, 5);
+        // Sorting keeps the delimiter.
+        Csv::SortOptions o;
+        o.column = 1;
+        o.type = Csv::SortType::Number;
+        QCOMPARE(Csv::sortRecords("a::2\nb::1\n", "::", o, "\n"), "b::1\na::2\n"_ba);
+    }
+
+    void forcedDelimiterInEditor()
+    {
+        // Detected as ',', forced to "::".
+        std::unique_ptr<SciEdit> e(createEditor("a,b::c,d\nx,y::z,w\n"_ba));
+        Pn::Editor *pe = e->pluginEditor();
+        QCOMPARE(CsvEditor::delimiter(pe), ","_ba);
+        QVERIFY(CsvEditor::forcedDelimiter(pe).isEmpty());
+        CsvEditor::setForcedDelimiter(pe, "::");
+        QCOMPARE(CsvEditor::forcedDelimiter(pe), "::"_ba);
+        QCOMPARE(CsvEditor::delimiter(pe), "::"_ba);
+        // "a,b" is column 0; the first ':' is a lead character, the second
+        // the delimiter proper; "c,d" is column 1.
+        QCOMPARE(e->styleAt(1), CsvLexer::kFirstColumnStyle);
+        QCOMPARE(e->styleAt(3), CsvLexer::kDelimiterLeadStyle);
+        QCOMPARE(e->styleAt(4), CsvLexer::kDelimiterStyle);
+        QCOMPARE(e->styleAt(5), CsvLexer::kFirstColumnStyle + 1);
+        QCOMPARE(CsvEditor::columnCount(pe), 2);
+        // Tab, and back to detection.
+        CsvEditor::setForcedDelimiter(pe, "\t");
+        QCOMPARE(pe->lexerProperty(CsvLexer::kDelimiterProperty), QByteArray("\\t"));
+        QCOMPARE(e->styleAt(4), CsvLexer::kFirstColumnStyle);
+        CsvEditor::setForcedDelimiter(pe, {});
+        QCOMPARE(e->styleAt(1), CsvLexer::kDelimiterStyle);
+    }
+
+    void alignWithMultiCharacterDelimiter()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("a::x\nlonger::y\n"_ba));
+        e->resize(600, 200);
+        e->show();
+        Pn::Editor *pe = e->pluginEditor();
+        CsvEditor::setForcedDelimiter(pe, "::");
+        CsvColumnAligner aligner;
+        aligner.update(pe, true, 40);
+        QCOMPARE(int(e->pointXFromPosition(3)), int(e->pointXFromPosition(e->positionFromLine(1) + 8)));
     }
 
     void copyLeavesOutHiddenColumns()

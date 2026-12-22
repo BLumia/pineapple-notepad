@@ -29,6 +29,49 @@
     </message>
 </context>
 <context>
+    <name>CsvDelimiterDialog</name>
+    <message>
+        <source>Comma (,)</source>
+        <translation>Kommatecken (,)</translation>
+    </message>
+    <message>
+        <source>Semicolon (;)</source>
+        <translation>Semikolon (;)</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>Tabb</translation>
+    </message>
+    <message>
+        <source>Pipe (|)</source>
+        <translation>Lodstreck (|)</translation>
+    </message>
+    <message>
+        <source>Set Delimiter</source>
+        <translation>Ange avgränsare</translation>
+    </message>
+    <message>
+        <source>Character(s) that separate the fields. The file is not changed.</source>
+        <translation>Tecken som skiljer fälten åt. Filen ändras inte.</translation>
+    </message>
+    <message>
+        <source>Detect automatically (now: %1)</source>
+        <translation>Identifiera automatiskt (nu: %1)</translation>
+    </message>
+    <message>
+        <source>Other:</source>
+        <translation>Annan:</translation>
+    </message>
+    <message>
+        <source>e.g. :: or \t|</source>
+        <translation>t.ex. :: eller \t|</translation>
+    </message>
+    <message>
+        <source>One or more characters. Write \t for a tab and \\ for a backslash.</source>
+        <translation>Ett eller flera tecken. Skriv \t för tabb och \\ för omvänt snedstreck.</translation>
+    </message>
+</context>
+<context>
     <name>CsvPlugin</name>
     <message>
         <source>CSV Tools</source>
@@ -77,6 +120,18 @@
     <message>
         <source>Column Width Limit...</source>
         <translation>Maximal kolumnbredd...</translation>
+    </message>
+    <message>
+        <source>Set Delimiter...</source>
+        <translation>Ange avgränsare...</translation>
+    </message>
+    <message>
+        <source>Delimiter: detected (%1).</source>
+        <translation>Avgränsare: identifierad (%1).</translation>
+    </message>
+    <message>
+        <source>Delimiter: %1.</source>
+        <translation>Avgränsare: %1.</translation>
     </message>
     <message>
         <source>Showing %1 of %2 columns.</source>

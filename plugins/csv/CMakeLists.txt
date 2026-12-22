@@ -6,6 +6,7 @@ add_library(pn-csv-core STATIC
     csveditor.cpp csveditor.h
     csvcolumnoutline.cpp csvcolumnoutline.h
     csvcolumnaligner.cpp csvcolumnaligner.h
+    csvdelimiterdialog.cpp csvdelimiterdialog.h
 )
 set_target_properties(pn-csv-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(pn-csv-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -22,7 +23,7 @@ LINK
 # Qt Linguist translations, embedded under :/pn-csv/i18n. Update the .ts
 # files with: cmake --build <builddir> --target pn-csv_lupdate
 qt_add_translations(pn-csv
-    SOURCE_TARGETS pn-csv
+    SOURCE_TARGETS pn-csv pn-csv-core
     TS_FILES translations/pn-csv_sv.ts
     RESOURCE_PREFIX "/pn-csv/i18n"
     LUPDATE_TARGET pn-csv_lupdate

@@ -10,8 +10,12 @@
 // Style 0 is used for delimiters and line breaks; styles
 // 1..kColumnStyleCount are the column styles, repeating after the last one.
 //
-// Property "lexer.csv.delimiter": a single character to force the delimiter
-// (use "\t" or "tab" for tab). Empty means auto-detect from the first lines.
+// Property "lexer.csv.delimiter": forces the delimiter, one or more
+// characters ("\t" for tab, "\\" for a backslash, see
+// Csv::delimiterFromProperty()). Empty means auto-detect from the first lines.
+// The last character of a delimiter gets kDelimiterStyle, any before it
+// kDelimiterLeadStyle (styled alike), so there is one kDelimiterStyle
+// character per field boundary.
 //
 // Property "lexer.csv.hidden.columns": comma separated 0-based column indices
 // to hide. Their fields get kHiddenStyle, which the editor draws invisible and
@@ -24,6 +28,7 @@ inline constexpr int kDelimiterStyle = 0;
 inline constexpr int kFirstColumnStyle = 1;
 inline constexpr int kColumnStyleCount = 10;
 inline constexpr int kHiddenStyle = kFirstColumnStyle + kColumnStyleCount;
+inline constexpr int kDelimiterLeadStyle = kHiddenStyle + 1;
 inline constexpr char kDelimiterProperty[] = "lexer.csv.delimiter";
 inline constexpr char kHiddenColumnsProperty[] = "lexer.csv.hidden.columns";
 

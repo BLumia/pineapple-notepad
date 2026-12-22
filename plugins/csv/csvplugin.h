@@ -33,6 +33,7 @@ private:
     void showSortDialog();
     void selectColumn(bool skipHeader);
     void showColumnsDialog();
+    void showDelimiterDialog();
 
     Pn::Host *m_host = nullptr;
     std::unique_ptr<KXMLGUIClient> m_gui;
@@ -41,6 +42,7 @@ private:
     QList<QAction *> m_viewActions;   // need any document
     QAction *m_showColumnsAction = nullptr;
     QAction *m_showAllColumnsAction = nullptr;
+    QAction *m_setDelimiterAction = nullptr;
     QAction *m_outlineAction = nullptr;
     std::unique_ptr<class CsvColumnOutline> m_outline;
     std::unique_ptr<class CsvColumnAligner> m_aligner;

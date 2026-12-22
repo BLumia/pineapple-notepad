@@ -20,19 +20,31 @@ sptr_t positionFromLine(Pn::Editor *e, sptr_t line) { return e->send(SCI_POSITIO
 
 } // namespace
 
-char delimiter(Pn::Editor *editor)
+QByteArray forcedDelimiter(Pn::Editor *editor)
 {
-    if (isCsvLexer(editor)) {
-        const QByteArray forced = editor->lexerProperty(CsvLexer::kDelimiterProperty);
-        if (forced == "tab" || forced == "\\t") {
-            return '\t';
-        }
-        if (forced.size() == 1) {
-            return forced.at(0);
-        }
+    return isCsvLexer(editor) ? Csv::delimiterFromProperty(editor->lexerProperty(CsvLexer::kDelimiterProperty))
+                              : QByteArray();
+}
+
+void setForcedDelimiter(Pn::Editor *editor, const QByteArray &delimiter)
+{
+    if (!isCsvLexer(editor)) {
+        return;
+    }
+    const QByteArray value = Csv::delimiterToProperty(delimiter);
+    editor->send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>(CsvLexer::kDelimiterProperty),
+                 reinterpret_cast<sptr_t>(value.constData()));
+    editor->send(SCI_COLOURISE, 0, -1);
+}
+
+QByteArray delimiter(Pn::Editor *editor)
+{
+    const QByteArray forced = forcedDelimiter(editor);
+    if (!forced.isEmpty()) {
+        return forced;
     }
     constexpr sptr_t kSampleBytes = 64 * 1024;
-    return Csv::detectDelimiter(editor->textRange(0, std::min<sptr_t>(editor->length(), kSampleBytes)));
+    return QByteArray(1, Csv::detectDelimiter(editor->textRange(0, std::min<sptr_t>(editor->length(), kSampleBytes))));
 }
 
 int currentColumn(Pn::Editor *editor)
@@ -104,7 +116,7 @@ bool sortByColumn(Pn::Editor *editor, const Csv::SortOptions &options)
         effective.hasHeader = false;
     }
 
-    const char delim = delimiter(editor);
+    const QByteArray delim = delimiter(editor);
     const QByteArray original = editor->textRange(rangeStart, rangeEnd);
     const QByteArray sorted = Csv::sortRecords(original, delim, effective, editor->eolString());
     if (sorted == original) {
@@ -125,7 +137,7 @@ bool sortByColumn(Pn::Editor *editor, const Csv::SortOptions &options)
     return true;
 }
 
-QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, char delimiter, sptr_t *lineStart)
+QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, QByteArrayView delimiter, sptr_t *lineStart)
 {
     *lineStart = positionFromLine(editor, line);
     const sptr_t lineEnd = editor->send(SCI_GETLINEENDPOSITION, line);
@@ -137,7 +149,7 @@ QList<Csv::LineField> fieldsOnLine(Pn::Editor *editor, sptr_t line, char delimit
     return Csv::fieldsInLine(editor->textRange(*lineStart, lineEnd), delimiter, inQuotes, column);
 }
 
-int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter)
+int columnAtPosition(Pn::Editor *editor, sptr_t pos, QByteArrayView delimiter)
 {
     const sptr_t line = lineFromPosition(editor, pos);
     // Line states are only valid once the lexer has styled up to this line.
@@ -152,7 +164,7 @@ int columnAtPosition(Pn::Editor *editor, sptr_t pos, char delimiter)
     return fields.isEmpty() ? -1 : fields.last().column;
 }
 
-QList<Cell> cellsInLines(Pn::Editor *editor, int column, sptr_t firstLine, sptr_t lastLine, char delimiter)
+QList<Cell> cellsInLines(Pn::Editor *editor, int column, sptr_t firstLine, sptr_t lastLine, QByteArrayView delimiter)
 {
     QList<Cell> cells;
     if (column < 0) {

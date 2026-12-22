@@ -67,20 +67,19 @@ private:
             pos = next + 1;
         }
     }
-    char lastDelimiter_ = 0;
+    std::string lastDelimiter_;
 
-    char delimiterFor(Scintilla::IDocument *pAccess)
+    std::string delimiterFor(Scintilla::IDocument *pAccess)
     {
-        if (delimiterProperty_ == "tab" || delimiterProperty_ == "\\t") {
-            return '\t';
-        }
-        if (delimiterProperty_.size() == 1) {
-            return delimiterProperty_[0];
+        const QByteArray forced = Csv::delimiterFromProperty(
+            QByteArrayView(delimiterProperty_.data(), qsizetype(delimiterProperty_.size())));
+        if (!forced.isEmpty()) {
+            return forced.toStdString();
         }
         const Sci_Position sampleLength = std::min(pAccess->Length(), kDelimiterSampleBytes);
         std::string sample(static_cast<size_t>(sampleLength), '\0');
         pAccess->GetCharRange(sample.data(), 0, sampleLength);
-        return Csv::detectDelimiter(QByteArrayView(sample.data(), qsizetype(sample.size())));
+        return std::string(1, Csv::detectDelimiter(QByteArrayView(sample.data(), qsizetype(sample.size()))));
     }
 
 public:
@@ -99,7 +98,7 @@ public:
     const char *SCI_METHOD DescribeProperty(const char *name) override
     {
         if (name && std::string_view(name) == CsvLexer::kDelimiterProperty) {
-            return "Field delimiter, empty to auto-detect.";
+            return "Field delimiter, one or more characters (\\t for tab); empty to auto-detect.";
         }
         if (name && std::string_view(name) == CsvLexer::kHiddenColumnsProperty) {
             return "Comma separated 0-based indices of columns to hide.";
@@ -145,7 +144,7 @@ public:
             return;
         }
 
-        const char delimiter = delimiterFor(pAccess);
+        const std::string delimiter = delimiterFor(pAccess);
         Sci_Position start = std::clamp<Sci_Position>(static_cast<Sci_Position>(startPos), 0, docLength);
         Sci_Position end = std::clamp<Sci_Position>(static_cast<Sci_Position>(startPos) + lengthDoc, 0, docLength);
         if (delimiter != lastDelimiter_) {
@@ -193,9 +192,13 @@ public:
                         inQuotes = false;
                     }
                 }
-            } else if (c == delimiter) {
+            } else if (text.compare(i, delimiter.size(), delimiter) == 0 && i + delimiter.size() <= length) {
                 // Shown only between a shown field and the next shown field.
                 const bool shown = seenShown && !isHidden(column + 1);
+                for (size_t k = 0; k + 1 < delimiter.size(); ++k) {
+                    styles[i + k] = static_cast<char>(shown ? CsvLexer::kDelimiterLeadStyle : CsvLexer::kHiddenStyle);
+                }
+                i += delimiter.size() - 1;
                 styles[i] = static_cast<char>(shown ? CsvLexer::kDelimiterStyle : CsvLexer::kHiddenStyle);
                 ++column;
                 seenShown = seenShown || !isHidden(column);
@@ -240,13 +243,13 @@ public:
     int SCI_METHOD DistanceToSecondaryStyles() override { return 0; }
     const char *SCI_METHOD GetSubStyleBases() override { return ""; }
 
-    int SCI_METHOD NamedStyles() override { return CsvLexer::kHiddenStyle + 1; }
+    int SCI_METHOD NamedStyles() override { return CsvLexer::kDelimiterLeadStyle + 1; }
 
     const char *SCI_METHOD NameOfStyle(int style) override
     {
         static constexpr const char *names[] = {
             "Delimiter", "Column1", "Column2", "Column3", "Column4", "Column5",
-            "Column6", "Column7", "Column8", "Column9", "Column10", "Hidden",
+            "Column6", "Column7", "Column8", "Column9", "Column10", "Hidden", "DelimiterLead",
         };
         if (style < 0 || style >= static_cast<int>(std::size(names))) {
             return "";

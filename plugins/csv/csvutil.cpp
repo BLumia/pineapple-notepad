@@ -127,7 +127,44 @@ char detectDelimiter(QByteArrayView text)
     return best;
 }
 
-QList<Record> parseRecords(QByteArrayView text, char delimiter)
+QByteArray delimiterFromProperty(QByteArrayView value)
+{
+    if (value == "tab") {
+        return QByteArrayLiteral("\t");
+    }
+    QByteArray result;
+    for (qsizetype i = 0; i < value.size(); ++i) {
+        char c = value[i];
+        if (c == '\\' && i + 1 < value.size()) {
+            const char next = value[i + 1];
+            if (next == 't' || next == '\\') {
+                c = next == 't' ? '\t' : '\\';
+                ++i;
+            }
+        }
+        if (c != '\r' && c != '\n') {
+            result.append(c);
+        }
+    }
+    return result;
+}
+
+QByteArray delimiterToProperty(QByteArrayView delimiter)
+{
+    QByteArray result;
+    for (char c : delimiter) {
+        if (c == '\t') {
+            result.append("\\t");
+        } else if (c == '\\') {
+            result.append("\\\\");
+        } else if (c != '\r' && c != '\n') {
+            result.append(c);
+        }
+    }
+    return result;
+}
+
+QList<Record> parseRecords(QByteArrayView text, QByteArrayView delimiter)
 {
     QList<Record> records;
     const qsizetype n = text.size();
@@ -157,10 +194,10 @@ QList<Record> parseRecords(QByteArrayView text, char delimiter)
                 ++i;
                 continue;
             }
-            if (c == delimiter) {
+            if (delimiterAt(text, i, delimiter)) {
                 record.fields.append({ fieldStart, i });
-                fieldStart = i + 1;
-                ++i;
+                i += delimiter.size();
+                fieldStart = i;
                 continue;
             }
             if (c == '\r' || c == '\n') {
@@ -180,7 +217,7 @@ QList<Record> parseRecords(QByteArrayView text, char delimiter)
     return records;
 }
 
-QList<LineField> fieldsInLine(QByteArrayView line, char delimiter, bool startInQuotes, int startColumn)
+QList<LineField> fieldsInLine(QByteArrayView line, QByteArrayView delimiter, bool startInQuotes, int startColumn)
 {
     QList<LineField> fields;
     int column = startColumn;
@@ -198,9 +235,10 @@ QList<LineField> fieldsInLine(QByteArrayView line, char delimiter, bool startInQ
             }
         } else if (c == '"' && i == fieldStart) {
             inQuotes = true;
-        } else if (c == delimiter) {
+        } else if (delimiterAt(line, i, delimiter)) {
             fields.append({ column, fieldStart, i });
             ++column;
+            i += delimiter.size() - 1;
             fieldStart = i + 1;
         }
     }
@@ -412,7 +450,7 @@ bool guessHasHeader(QByteArrayView text, const QList<Record> &records)
     return false;
 }
 
-QByteArray sortRecords(QByteArrayView text, char delimiter, const SortOptions &options,
+QByteArray sortRecords(QByteArrayView text, QByteArrayView delimiter, const SortOptions &options,
                        QByteArrayView eol)
 {
     const QList<Record> records = parseRecords(text, delimiter);

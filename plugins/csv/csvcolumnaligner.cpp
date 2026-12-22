@@ -66,7 +66,7 @@ void CsvColumnAligner::clear(Pn::Editor *editor)
 
 void CsvColumnAligner::computeWidths(Pn::Editor *editor, State &st, int widthLimitChars)
 {
-    const char delimiter = CsvEditor::delimiter(editor);
+    const QByteArray delimiter = CsvEditor::delimiter(editor);
     const QList<int> hidden = CsvEditor::hiddenColumns(editor);
     const sptr_t lineCount = editor->send(SCI_GETLINECOUNT);
     const sptr_t lines = qMin<sptr_t>(lineCount, kMaxMeasuredLines);
@@ -94,7 +94,7 @@ void CsvColumnAligner::computeWidths(Pn::Editor *editor, State &st, int widthLim
     const QByteArray sample = "abcdefghijklmnopqrstuvwxyz0123456789";
     const double averageChar = textWidth(editor, CsvLexer::kFirstColumnStyle, sample) / double(sample.size());
     const int limit = int(widthLimitChars * averageChar);
-    const int delimiterWidth = textWidth(editor, CsvLexer::kDelimiterStyle, QByteArray(1, delimiter));
+    const int delimiterWidth = textWidth(editor, CsvLexer::kDelimiterStyle, delimiter);
     const int gap = textWidth(editor, CsvLexer::kFirstColumnStyle, " ");
 
     // Start x of each shown column: after the previous shown column, its
@@ -118,7 +118,7 @@ void CsvColumnAligner::computeWidths(Pn::Editor *editor, State &st, int widthLim
 
 void CsvColumnAligner::applyToLines(Pn::Editor *editor, State &st, qint64 firstLine, qint64 lastLine)
 {
-    const char delimiter = CsvEditor::delimiter(editor);
+    const QByteArray delimiter = CsvEditor::delimiter(editor);
     editor->send(SCI_COLOURISE, 0, editor->send(SCI_GETLINEENDPOSITION, lastLine));
     for (qint64 line = firstLine; line <= lastLine; ++line) {
         if (st.linesWithStops.contains(line)) {
@@ -161,8 +161,8 @@ void CsvColumnAligner::update(Pn::Editor *editor, bool enabled, int widthLimitCh
     }
     State &st = state(editor);
 
-    const QByteArray key = QByteArray(1, CsvEditor::delimiter(editor)) + '|'
-        + editor->lexerProperty(CsvLexer::kHiddenColumnsProperty) + '|' + QByteArray::number(widthLimitChars);
+    const QByteArray key = CsvEditor::delimiter(editor) + '\0'
+        + editor->lexerProperty(CsvLexer::kHiddenColumnsProperty) + '\0' + QByteArray::number(widthLimitChars);
     if (key != st.key) {
         st.key = key;
         st.widthsValid = false;

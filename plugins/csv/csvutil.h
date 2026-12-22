@@ -38,9 +38,22 @@ inline constexpr char kCandidateDelimiters[] = { ',', ';', '\t', '|' };
 // (outside quotes); falls back to ','.
 char detectDelimiter(QByteArrayView text);
 
+// A delimiter as stored in the CSV lexer's "lexer.csv.delimiter" property:
+// the characters themselves, with "\t" for tab and "\\" for a backslash
+// ("tab" is accepted too). Line breaks are dropped. Empty: detect it.
+QByteArray delimiterFromProperty(QByteArrayView value);
+QByteArray delimiterToProperty(QByteArrayView delimiter);
+
+// Whether delimiter (non-empty) starts at text[i].
+inline bool delimiterAt(QByteArrayView text, qsizetype i, QByteArrayView delimiter)
+{
+    return !delimiter.isEmpty() && i + delimiter.size() <= text.size()
+        && text.sliced(i, delimiter.size()) == delimiter;
+}
+
 // Parse text into records. If text ends with a line break no empty trailing
-// record is produced.
-QList<Record> parseRecords(QByteArrayView text, char delimiter);
+// record is produced. The delimiter may be several characters long.
+QList<Record> parseRecords(QByteArrayView text, QByteArrayView delimiter);
 
 // Field value with surrounding quotes removed and "" unescaped.
 QString fieldValue(QByteArrayView text, const Field &field);
@@ -56,7 +69,7 @@ struct LineField {
 // Split one line (without its line break) into fields. startInQuotes and
 // startColumn describe the state at the start of the line, for a quoted field
 // continued from the previous line.
-QList<LineField> fieldsInLine(QByteArrayView line, char delimiter, bool startInQuotes = false,
+QList<LineField> fieldsInLine(QByteArrayView line, QByteArrayView delimiter, bool startInQuotes = false,
                               int startColumn = 0);
 
 // Index of the field containing offset (a delimiter belongs to the field
@@ -102,7 +115,7 @@ bool guessHasHeader(QByteArrayView text, const QList<Record> &records);
 // Sort the records of text by a column. Records keep their own bytes; they
 // are joined with eol. A trailing line break is kept if text had one. Empty
 // values always go last. The sort is stable.
-QByteArray sortRecords(QByteArrayView text, char delimiter, const SortOptions &options,
+QByteArray sortRecords(QByteArrayView text, QByteArrayView delimiter, const SortOptions &options,
                        QByteArrayView eol);
 
 } // namespace Csv

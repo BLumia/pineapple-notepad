@@ -4,6 +4,7 @@
 #include "csveditor.h"
 #include "csvlexer.h"
 #include "csvcolumnsdialog.h"
+#include "csvdelimiterdialog.h"
 #include "csvsortdialog.h"
 
 #include <KActionCollection>
@@ -43,6 +44,7 @@ QJsonObject CsvPlugin::languages()
         styles.insert(QString::number(CsvLexer::kFirstColumnStyle + i), QJsonObject{ { u"textStyle"_s, u"Normal"_s } });
     }
     styles.insert(QString::number(CsvLexer::kHiddenStyle), QJsonObject{ { u"textStyle"_s, u"Normal"_s } });
+    styles.insert(QString::number(CsvLexer::kDelimiterLeadStyle), QJsonObject{ { u"textStyle"_s, u"Operator"_s } });
     return QJsonObject{
         { u"csv"_s, QJsonObject{
             { u"displayName"_s, u"CSV"_s },
@@ -164,6 +166,10 @@ bool CsvPlugin::initialize(Pn::Host *host)
     alignLimit->setText(tr("Column Width Limit..."));
     connect(alignLimit, &QAction::triggered, this, &CsvPlugin::chooseAlignWidthLimit);
 
+    m_setDelimiterAction = ac->addAction(u"csv_set_delimiter"_s);
+    m_setDelimiterAction->setText(tr("Set Delimiter..."));
+    connect(m_setDelimiterAction, &QAction::triggered, this, &CsvPlugin::showDelimiterDialog);
+
     m_editActions = { sortAsc, sortDesc, sortDialog };
     m_viewActions = { select, selectNoHeader };
     m_showColumnsAction = showColumns;
@@ -188,6 +194,9 @@ void CsvPlugin::updateState(Pn::Editor *editor)
     if (m_showColumnsAction) {
         m_showColumnsAction->setEnabled(csv);
     }
+    if (m_setDelimiterAction) {
+        m_setDelimiterAction->setEnabled(csv);
+    }
     if (m_showAllColumnsAction) {
         m_showAllColumnsAction->setEnabled(csv && !CsvEditor::hiddenColumns(editor).isEmpty());
     }
@@ -195,6 +204,37 @@ void CsvPlugin::updateState(Pn::Editor *editor)
     if (m_outline && editor) {
         m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), true);
     }
+}
+
+void CsvPlugin::showDelimiterDialog()
+{
+    Pn::Editor *e = m_host ? m_host->currentEditor() : nullptr;
+    if (!e || !CsvEditor::isCsvLexer(e)) {
+        return;
+    }
+    const QByteArray forced = CsvEditor::forcedDelimiter(e);
+    CsvEditor::setForcedDelimiter(e, {});
+    const QByteArray detected = CsvEditor::delimiter(e);
+    CsvEditor::setForcedDelimiter(e, forced);
+
+    CsvDelimiterDialog dialog(forced, detected, m_host->mainWindow());
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    Pn::Editor *current = m_host->currentEditor();
+    if (!current || !CsvEditor::isCsvLexer(current)) {
+        return;
+    }
+    const QByteArray chosen = dialog.delimiter();
+    // Column indices change with the delimiter: hidden columns no longer apply.
+    if (chosen != CsvEditor::forcedDelimiter(current)) {
+        CsvEditor::setHiddenColumns(current, {});
+    }
+    CsvEditor::setForcedDelimiter(current, chosen);
+    updateState(current);
+    m_host->showStatusMessage(chosen.isEmpty()
+        ? tr("Delimiter: detected (%1).").arg(CsvDelimiterDialog::describe(CsvEditor::delimiter(current)))
+        : tr("Delimiter: %1.").arg(CsvDelimiterDialog::describe(chosen)), 4000);
 }
 
 void CsvPlugin::showColumnsDialog()
@@ -267,6 +307,7 @@ void CsvPlugin::shutdown()
     m_viewActions.clear();
     m_showColumnsAction = nullptr;
     m_showAllColumnsAction = nullptr;
+    m_setDelimiterAction = nullptr;
     m_gui.reset();
     if (m_translator) {
         QCoreApplication::removeTranslator(m_translator.get());

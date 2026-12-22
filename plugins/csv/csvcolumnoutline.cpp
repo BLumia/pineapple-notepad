@@ -171,7 +171,7 @@ void CsvColumnOutline::update(Pn::Editor *editor, bool enabled, bool force)
         return;
     }
 
-    const char delimiter = CsvEditor::delimiter(editor);
+    const QByteArray delimiter = CsvEditor::delimiter(editor);
     const sptr_t caret = editor->send(SCI_GETCURRENTPOS);
     int column = CsvEditor::columnAtPosition(editor, caret, delimiter);
     if (CsvEditor::hiddenColumns(editor).contains(column)) {
