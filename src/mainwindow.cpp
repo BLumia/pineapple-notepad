@@ -1,6 +1,8 @@
 #include "mainwindow.h"
 
 #include "sciedit.h"
+#include "pluginmanager.h"
+#include "pluginspage.h"
 #include "editorarea.h"
 #include "documentmanager.h"
 #include "sessionmanager.h"
@@ -395,7 +397,22 @@ MainWindow::MainWindow(DocumentManager *documentManager, QWidget *parent)
 
     connect(m_sessionManager, &SessionManager::recentFileOpened, this, &MainWindow::addRecentFile);
 
+    // Plugins register languages and lexers, so load them before the
+    // Language menu is built and before any document is opened.
+    m_pluginManager = new PluginManager(this);
+    m_pluginManager->setMainWindow(this);
+    m_pluginManager->setCurrentEditorProvider([this]() { return m_viewManager->currentEditor(); });
+    m_pluginManager->setStatusMessageHandler([this](const QString &message, int timeoutMs) {
+        statusBar()->showMessage(message, timeoutMs);
+    });
+    m_pluginManager->loadPlugins(AppSettings::enabledPlugins(), AppSettings::disabledPlugins());
+
     setupActions();
+
+    // Plugin menus and actions merge into the GUI built by setupActions().
+    for (KXMLGUIClient *client : m_pluginManager->guiClients()) {
+        guiFactory()->addClient(client);
+    }
 
     loadSavedMacros();
     // plugActionList() is a no-op until setupGUI() built the GUI, so defer to
@@ -411,6 +428,13 @@ MainWindow::MainWindow(DocumentManager *documentManager, QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    // Plugins delete their GUI clients in shutdown(): unplug them first.
+    if (m_pluginManager) {
+        for (KXMLGUIClient *client : m_pluginManager->guiClients()) {
+            guiFactory()->removeClient(client);
+        }
+        m_pluginManager->shutdown();
+    }
 }
 
 bool MainWindow::restorePreviousSession()
@@ -2681,6 +2705,10 @@ void MainWindow::showSettings()
     auto *fileWatchPage = new SettingsPage<Ui::FileWatchSettings>(dialog);
     dialog->addPage(fileWatchPage, tr("File Watching"), "view-visible");
 
+    auto *pluginsPage = new PluginsPage(m_pluginManager->plugins(), dialog);
+    dialog->addPage(pluginsPage, tr("Plugins"), "preferences-plugin");
+    dialog->setPluginsPage(pluginsPage);
+
     connect(dialog, &KConfigDialog::settingsChanged, this, [this]() {
         applyAppFont();
         applySettingsToAllEditors();
@@ -4340,6 +4368,10 @@ void MainWindow::updateActions()
         QAction *a = actionCollection()->action(name);
         Q_CHECK_PTR(a);
         a->setEnabled(enabled);
+    }
+
+    if (m_pluginManager) {
+        m_pluginManager->updateState();
     }
 }
 

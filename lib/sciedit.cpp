@@ -2,6 +2,8 @@
 #include "ScintillaEdit.h"
 #include "editorpopupconfig.h"
 #include "languageconfigstore.h"
+#include "lexerregistry.h"
+#include "plugineditor.h"
 #include "spellcheckcontroller.h"
 #include "textutil.h"
 #include "themeconfigstore.h"
@@ -633,6 +635,16 @@ SciEdit::SciEdit(QWidget * parent)
     setMarkerDefine(kHideLinesEndMarker, SC_MARK_ARROW);
     setMarkerDefine(kWarningMarker, SC_MARK_SHORTARROW);
     setMarkerDefine(kErrorMarker, SC_MARK_SHORTARROW);
+}
+
+SciEdit::~SciEdit() = default;
+
+PluginEditor *SciEdit::pluginEditor()
+{
+    if (!m_pluginEditor) {
+        m_pluginEditor = std::make_unique<PluginEditor>(this);
+    }
+    return m_pluginEditor.get();
 }
 
 void SciEdit::dragEnterEvent(QDragEnterEvent *event)
@@ -1846,6 +1858,18 @@ void SciEdit::applyLexerStyles()
 
     if (lexerLanguage() == QByteArrayLiteral("ksyntaxhighlighting")) {
         applyKshExtendedStyles(baseThemeId, roleColor);
+    } else if (const auto background = LexerRegistry::styleBackground(QString::fromUtf8(lexerLanguage()))) {
+        // Plugin lexers may tint style backgrounds.
+        const QColor bg = roleColor(QStringLiteral("editor.BackgroundColor"));
+        for (int styleId = 0; styleId <= STYLE_MAX; ++styleId) {
+            if (styleId >= STYLE_DEFAULT && styleId <= STYLE_LASTPREDEFINED) {
+                continue;
+            }
+            const QColor color = background(styleId, bg);
+            if (color.isValid()) {
+                styleSetBack(styleId, toBgr(color));
+            }
+        }
     }
 }
 

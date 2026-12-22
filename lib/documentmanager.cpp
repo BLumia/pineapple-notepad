@@ -1,4 +1,5 @@
 #include "documentmanager.h"
+#include "lexerregistry.h"
 #include "kshlexer.h"
 #include "languageconfigstore.h"
 #include "loglexer.h"
@@ -76,6 +77,8 @@ void DocumentManager::applyLexerToEditor(SciEdit *editor, const QString &languag
     Scintilla::ILexer5 *lexer = nullptr;
     if (actualLexerName == QStringLiteral("logplus")) {
         lexer = createLogLexer();
+    } else if (LexerRegistry::contains(actualLexerName)) {
+        lexer = LexerRegistry::create(actualLexerName);
     } else if (actualLexerName == QStringLiteral("ksyntaxhighlighting")) {
         lexer = createKshLexer();
         if (!languageIdOverride.isEmpty()) {

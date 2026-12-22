@@ -1,0 +1,170 @@
+#include "csvplugin.h"
+#include "csveditor.h"
+#include "csvlexer.h"
+#include "csvsortdialog.h"
+
+#include <KActionCollection>
+#include <KXMLGUIClient>
+
+#include <QAction>
+#include <QIcon>
+#include <QJsonArray>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+class CsvGuiClient : public KXMLGUIClient
+{
+public:
+    explicit CsvGuiClient(const QString &displayName)
+    {
+        setComponentName(u"pineapple-notepad"_s, displayName);
+    }
+    void loadXml() { setXMLFile(u":/pineapple-notepad-csv/csvpluginui.rc"_s); }
+};
+}
+
+CsvPlugin::CsvPlugin() = default;
+CsvPlugin::~CsvPlugin() = default;
+
+QJsonObject CsvPlugin::languages()
+{
+    QJsonObject styles;
+    styles.insert(QString::number(CsvLexer::kDelimiterStyle), QJsonObject{ { u"textStyle"_s, u"Operator"_s } });
+    for (int i = 0; i < CsvLexer::kColumnStyleCount; ++i) {
+        styles.insert(QString::number(CsvLexer::kFirstColumnStyle + i), QJsonObject{ { u"textStyle"_s, u"Normal"_s } });
+    }
+    return QJsonObject{
+        { u"csv"_s, QJsonObject{
+            { u"displayName"_s, u"CSV"_s },
+            { u"lexer"_s, QString::fromLatin1(CsvLexer::kLexerName) },
+            { u"extensions"_s, QJsonArray{ u"csv"_s, u"tsv"_s, u"psv"_s } },
+            { u"styles"_s, styles },
+        } },
+    };
+}
+
+Pn::LexerRegistration CsvPlugin::lexer()
+{
+    Pn::LexerRegistration reg;
+    reg.name = QString::fromLatin1(CsvLexer::kLexerName);
+    reg.create = []() { return createCsvLexer(); };
+    reg.styleBackground = [](int style, const QColor &editorBackground) -> QColor {
+        const int column = style - CsvLexer::kFirstColumnStyle;
+        if (column < 0 || column >= CsvLexer::kColumnStyleCount) {
+            return {};
+        }
+        return CsvLexer::columnBackground(column, editorBackground);
+    };
+    return reg;
+}
+
+bool CsvPlugin::initialize(Pn::Host *host)
+{
+    m_host = host;
+    host->registerLexer(lexer());
+    host->registerLanguages(languages());
+
+    auto gui = std::make_unique<CsvGuiClient>(tr("CSV Tools"));
+    CsvGuiClient *client = gui.get();
+    m_gui = std::move(gui);
+    KActionCollection *ac = m_gui->actionCollection();
+
+    QAction *sortAsc = ac->addAction(u"csv_sort_column_asc"_s);
+    sortAsc->setText(tr("Sort Ascending by Current Column"));
+    sortAsc->setIcon(QIcon::fromTheme(u"view-sort-ascending"_s));
+    connect(sortAsc, &QAction::triggered, this, [this]() { quickSort(false); });
+
+    QAction *sortDesc = ac->addAction(u"csv_sort_column_desc"_s);
+    sortDesc->setText(tr("Sort Descending by Current Column"));
+    sortDesc->setIcon(QIcon::fromTheme(u"view-sort-descending"_s));
+    connect(sortDesc, &QAction::triggered, this, [this]() { quickSort(true); });
+
+    QAction *sortDialog = ac->addAction(u"csv_sort_column_dialog"_s);
+    sortDialog->setText(tr("Sort by Column..."));
+    sortDialog->setIcon(QIcon::fromTheme(u"view-sort"_s));
+    connect(sortDialog, &QAction::triggered, this, &CsvPlugin::showSortDialog);
+
+    QAction *select = ac->addAction(u"csv_select_column"_s);
+    select->setText(tr("Select Current Column"));
+    select->setIcon(QIcon::fromTheme(u"edit-select-all"_s));
+    connect(select, &QAction::triggered, this, [this]() { selectColumn(false); });
+
+    QAction *selectNoHeader = ac->addAction(u"csv_select_column_no_header"_s);
+    selectNoHeader->setText(tr("Select Current Column (Without Header)"));
+    connect(selectNoHeader, &QAction::triggered, this, [this]() { selectColumn(true); });
+
+    m_editActions = { sortAsc, sortDesc, sortDialog };
+    m_viewActions = { select, selectNoHeader };
+
+    client->loadXml();
+    host->addGuiClient(m_gui.get());
+    return true;
+}
+
+void CsvPlugin::updateState(Pn::Editor *editor)
+{
+    const bool writable = editor && !editor->isReadOnly();
+    for (QAction *a : std::as_const(m_editActions)) {
+        a->setEnabled(writable);
+    }
+    for (QAction *a : std::as_const(m_viewActions)) {
+        a->setEnabled(editor != nullptr);
+    }
+}
+
+void CsvPlugin::shutdown()
+{
+    m_editActions.clear();
+    m_viewActions.clear();
+    m_gui.reset();
+    m_host = nullptr;
+}
+
+void CsvPlugin::quickSort(bool descending)
+{
+    Pn::Editor *e = m_host ? m_host->currentEditor() : nullptr;
+    if (!e) {
+        return;
+    }
+    const int column = CsvEditor::currentColumn(e);
+    if (column < 0) {
+        return;
+    }
+    Csv::SortOptions options;
+    options.column = column;
+    options.descending = descending;
+    options.hasHeader = !CsvEditor::sortsSelection(e) && CsvEditor::guessHasHeader(e);
+    if (CsvEditor::sortByColumn(e, options)) {
+        m_host->showStatusMessage(options.hasHeader
+            ? tr("Sorted by column %1 (header row kept on top).").arg(column + 1)
+            : tr("Sorted by column %1.").arg(column + 1), 4000);
+    }
+}
+
+void CsvPlugin::showSortDialog()
+{
+    Pn::Editor *e = m_host ? m_host->currentEditor() : nullptr;
+    if (!e) {
+        return;
+    }
+    CsvSortDialog dialog(CsvEditor::firstRecordValues(e), CsvEditor::columnCount(e),
+                         CsvEditor::currentColumn(e), CsvEditor::guessHasHeader(e),
+                         CsvEditor::sortsSelection(e), m_host->mainWindow());
+    if (dialog.exec() == QDialog::Accepted) {
+        // The editor may have changed while the dialog was open.
+        if (Pn::Editor *current = m_host->currentEditor()) {
+            CsvEditor::sortByColumn(current, dialog.options());
+        }
+    }
+}
+
+void CsvPlugin::selectColumn(bool skipHeader)
+{
+    Pn::Editor *e = m_host ? m_host->currentEditor() : nullptr;
+    if (!e) {
+        return;
+    }
+    const int n = CsvEditor::selectColumn(e, CsvEditor::currentColumn(e), skipHeader);
+    m_host->showStatusMessage(tr("%n cell(s) selected.", nullptr, n), 4000);
+}

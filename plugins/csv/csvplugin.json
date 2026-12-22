@@ -1,0 +1,8 @@
+{
+    "Id": "csv",
+    "Name": "CSV Tools",
+    "Description": "Rainbow column colours for CSV/TSV files, sort by column and column selection.",
+    "Version": "1.0",
+    "ApiVersion": 1,
+    "EnabledByDefault": true
+}

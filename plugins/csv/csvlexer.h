@@ -1,0 +1,27 @@
+#pragma once
+
+#include <ILexer.h>
+
+#include <QColor>
+
+// "Rainbow" CSV lexer: every field is styled by its column index so each
+// column can get its own background colour. Lexer name: "csvrainbow".
+//
+// Style 0 is used for delimiters and line breaks; styles
+// 1..kColumnStyleCount are the column styles, repeating after the last one.
+//
+// Property "lexer.csv.delimiter": a single character to force the delimiter
+// (use "\t" or "tab" for tab). Empty means auto-detect from the first lines.
+namespace CsvLexer
+{
+inline constexpr char kLexerName[] = "csvrainbow";
+inline constexpr int kDelimiterStyle = 0;
+inline constexpr int kFirstColumnStyle = 1;
+inline constexpr int kColumnStyleCount = 10;
+
+// Background colour of a column style, tinted towards the given editor
+// background so it fits both light and dark themes.
+QColor columnBackground(int columnStyleIndex, const QColor &editorBackground);
+}
+
+Scintilla::ILexer5 *createCsvLexer();

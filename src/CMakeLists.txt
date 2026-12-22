@@ -62,6 +62,7 @@ PRIVATE
     viewzone.cpp viewzone.h
     filechangewatcher.cpp filechangewatcher.h
     gotodialog.cpp gotodialog.h
+    pluginspage.cpp pluginspage.h
     rundialog.cpp rundialog.h
     summarydialog.cpp summarydialog.h
     macro.cpp macro.h

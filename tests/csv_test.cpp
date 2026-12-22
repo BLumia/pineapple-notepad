@@ -1,0 +1,244 @@
+/*
+ * Tests for CSV parsing, column sorting, column selection and the rainbow
+ * CSV lexer.
+ */
+#include "csveditor.h"
+#include "csvlexer.h"
+#include "csvutil.h"
+#include "plugineditor.h"
+#include "sciedit.h"
+
+#include <Scintilla.h>
+
+#include <QtTest/QtTest>
+
+using namespace Qt::StringLiterals;
+
+class CsvTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    static SciEdit *createEditor(const QByteArray &text)
+    {
+        auto *edit = new SciEdit;
+        edit->setText(text.constData());
+        edit->setLexer(createCsvLexer(), QStringLiteral("csv"));
+        edit->colourise(0, -1);
+        return edit;
+    }
+
+    static QByteArray allText(SciEdit *e)
+    {
+        return e->get_text_range(0, e->textLength());
+    }
+
+    static QByteArray sorted(const QByteArray &text, int column, Csv::SortType type,
+                             bool descending = false, bool header = false)
+    {
+        Csv::SortOptions o;
+        o.column = column;
+        o.type = type;
+        o.descending = descending;
+        o.hasHeader = header;
+        return Csv::sortRecords(text, Csv::detectDelimiter(text), o, "\n");
+    }
+
+private slots:
+    void detectDelimiter_data()
+    {
+        QTest::addColumn<QByteArray>("text");
+        QTest::addColumn<char>("expected");
+        QTest::newRow("comma") << "a,b,c\n1,2,3\n"_ba << ',';
+        QTest::newRow("semicolon with decimal commas") << "a;b;c\n1,5;2,5;3\n"_ba << ';';
+        QTest::newRow("tab") << "a\tb\n1\t2\n"_ba << '\t';
+        QTest::newRow("pipe") << "a|b|c\n1|2|3\n"_ba << '|';
+        QTest::newRow("quoted comma ignored") << "\"x,y\";b\n\"1,2\";3\n"_ba << ';';
+        QTest::newRow("none") << "hello\n"_ba << ',';
+    }
+
+    void detectDelimiter()
+    {
+        QFETCH(QByteArray, text);
+        QFETCH(char, expected);
+        QCOMPARE(Csv::detectDelimiter(text), expected);
+    }
+
+    void parseRecords()
+    {
+        const QByteArray text = "a,\"b,1\",c\r\n\"multi\nline\",\"q\"\"x\"\n,\n"_ba;
+        const auto records = Csv::parseRecords(text, ',');
+        QCOMPARE(records.size(), 3);
+        QCOMPARE(records[0].fields.size(), 3);
+        QCOMPARE(Csv::fieldValue(text, records[0].fields[1]), u"b,1"_s);
+        QCOMPARE(records[1].fields.size(), 2);
+        QCOMPARE(Csv::fieldValue(text, records[1].fields[0]), u"multi\nline"_s);
+        QCOMPARE(Csv::fieldValue(text, records[1].fields[1]), u"q\"x"_s);
+        QCOMPARE(records[2].fields.size(), 2);
+        QCOMPARE(Csv::fieldValue(text, records[2].fields[0]), QString());
+    }
+
+    void columnAtOffset()
+    {
+        const QByteArray text = "aa,bb,cc"_ba;
+        const auto records = Csv::parseRecords(text, ',');
+        QCOMPARE(Csv::columnAtOffset(records[0], 0), 0);
+        QCOMPARE(Csv::columnAtOffset(records[0], 2), 0); // on the delimiter
+        QCOMPARE(Csv::columnAtOffset(records[0], 3), 1);
+        QCOMPARE(Csv::columnAtOffset(records[0], 8), 2);
+    }
+
+    void parseNumber_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<double>("expected");
+        QTest::newRow("int") << u"42"_s << 42.0;
+        QTest::newRow("neg") << u"-3.5"_s << -3.5;
+        QTest::newRow("decimal comma") << u"3,25"_s << 3.25;
+        QTest::newRow("thousands") << u"1,234,567"_s << 1234567.0;
+        QTest::newRow("us") << u"1,234.5"_s << 1234.5;
+        QTest::newRow("eu") << u"1.234,5"_s << 1234.5;
+        QTest::newRow("space thousands") << u"1 234"_s << 1234.0;
+        QTest::newRow("percent") << u"12%"_s << 12.0;
+        QTest::newRow("exp") << u"1e3"_s << 1000.0;
+    }
+
+    void parseNumber()
+    {
+        QFETCH(QString, text);
+        QFETCH(double, expected);
+        const auto n = Csv::parseNumber(text);
+        QVERIFY(n.has_value());
+        QCOMPARE(*n, expected);
+    }
+
+    void parseNumberRejects()
+    {
+        QVERIFY(!Csv::parseNumber(u"abc"));
+        QVERIFY(!Csv::parseNumber(u""));
+        QVERIFY(!Csv::parseNumber(u"2024-01-02"));
+        QVERIFY(!Csv::parseNumber(u"nan"));
+    }
+
+    void detectSortType()
+    {
+        QCOMPARE(Csv::detectSortType({ u"1"_s, u"10"_s, u""_s, u"2.5"_s }), Csv::SortType::Number);
+        QCOMPARE(Csv::detectSortType({ u"2024-01-02"_s, u"2023-12-31T10:00:00"_s }), Csv::SortType::DateTime);
+        QCOMPARE(Csv::detectSortType({ u"13/01/2024"_s, u"02/03/2024"_s }), Csv::SortType::DateTime);
+        QCOMPARE(Csv::detectSortType({ u"apple"_s, u"10"_s }), Csv::SortType::Natural);
+    }
+
+    void dayFirstVsMonthFirst()
+    {
+        // 01/13 cannot be day-first, so the column is read month-first.
+        const QStringList values = { u"01/13/2024"_s, u"02/01/2024"_s };
+        const int format = Csv::detectDateTimeFormat(values);
+        QVERIFY(format >= 0);
+        QVERIFY(*Csv::parseDateTime(values[0], format) < *Csv::parseDateTime(values[1], format));
+    }
+
+    void sortNumber()
+    {
+        QCOMPARE(sorted("10\n9\n100\n\n-1\n"_ba, 0, Csv::SortType::Auto),
+                 "-1\n9\n10\n100\n\n"_ba);
+        QCOMPARE(sorted("10\n9\n100\n-1\n"_ba, 0, Csv::SortType::Number, true),
+                 "100\n10\n9\n-1\n"_ba);
+    }
+
+    void sortTextModes()
+    {
+        const QByteArray text = "b10\nB2\na\nb2\n"_ba;
+        QCOMPARE(sorted(text, 0, Csv::SortType::Text), "B2\na\nb10\nb2\n"_ba);
+        QCOMPARE(sorted(text, 0, Csv::SortType::Natural), "a\nB2\nb2\nb10\n"_ba);
+    }
+
+    void sortDateTimeWithHeader()
+    {
+        const QByteArray text = "name;when\nx;2024-03-01\ny;2023-12-24 18:00\nz;2024-01-15\n"_ba;
+        const auto records = Csv::parseRecords(text, ';');
+        QVERIFY(Csv::guessHasHeader(text, records));
+        QCOMPARE(sorted(text, 1, Csv::SortType::Auto, false, true),
+                 "name;when\ny;2023-12-24 18:00\nz;2024-01-15\nx;2024-03-01\n"_ba);
+    }
+
+    void sortKeepsMultilineRecords()
+    {
+        const QByteArray text = "2,\"two\nlines\"\n1,one"_ba;
+        QCOMPARE(sorted(text, 0, Csv::SortType::Number), "1,one\n2,\"two\nlines\""_ba);
+    }
+
+    void sortEmptyLast()
+    {
+        QCOMPARE(sorted("b\n\na\n"_ba, 0, Csv::SortType::Text, true), "b\na\n\n"_ba);
+    }
+
+    void lexerStylesColumns()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("ab,\"c,d\",e\n\"x\ny\",z\n"_ba));
+        QCOMPARE(e->lexerLanguage(), QByteArray(CsvLexer::kLexerName));
+        const int col0 = CsvLexer::kFirstColumnStyle;
+        QCOMPARE(e->styleAt(0), col0);
+        QCOMPARE(e->styleAt(2), CsvLexer::kDelimiterStyle);
+        QCOMPARE(e->styleAt(4), col0 + 1); // ',' inside quotes
+        QCOMPARE(e->styleAt(9), col0 + 2);
+        // Quoted field spanning a line break keeps its column on the next line.
+        const sptr_t line2 = e->positionFromLine(2);
+        QCOMPARE(e->styleAt(line2), col0);     // 'y'
+        QCOMPARE(e->styleAt(line2 + 3), col0 + 1); // 'z'
+    }
+
+    void lexerColumnStylesWrap()
+    {
+        QByteArray text;
+        for (int i = 0; i < CsvLexer::kColumnStyleCount + 2; ++i) {
+            text += (i ? "," : "") + QByteArray::number(i);
+        }
+        std::unique_ptr<SciEdit> e(createEditor(text));
+        const sptr_t lastField = text.lastIndexOf(',') + 1;
+        QCOMPARE(e->styleAt(lastField), CsvLexer::kFirstColumnStyle + 1);
+    }
+
+    void columnBackgroundsDiffer()
+    {
+        const QColor bg(Qt::white);
+        QVERIFY(CsvLexer::columnBackground(0, bg) != CsvLexer::columnBackground(1, bg));
+        QVERIFY(CsvLexer::columnBackground(0, bg) != bg);
+    }
+
+    void selectColumn()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("h1,h2\na,bb\nc\nd,e\n"_ba));
+        e->gotoPos(e->positionFromLine(1) + 3); // in "bb"
+        QCOMPARE(CsvEditor::currentColumn(e->pluginEditor()), 1);
+        QCOMPARE(CsvEditor::selectColumn(e->pluginEditor(), 1), 3); // "c" row has no column 1
+        QCOMPARE(e->selections(), 3);
+        QCOMPARE(e->mainSelection(), 1);
+        QCOMPARE(e->get_text_range(e->selectionNStart(1), e->selectionNEnd(1)), "bb"_ba);
+        QCOMPARE(CsvEditor::selectColumn(e->pluginEditor(), 1, true), 2);
+    }
+
+    void sortByColumnInEditor()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("id,name\n3,c\n1,a\n2,b\n"_ba));
+        Csv::SortOptions o;
+        o.column = 0;
+        o.hasHeader = CsvEditor::guessHasHeader(e->pluginEditor());
+        QVERIFY(o.hasHeader);
+        QVERIFY(CsvEditor::sortByColumn(e->pluginEditor(), o));
+        QCOMPARE(allText(e.get()), "id,name\n1,a\n2,b\n3,c\n"_ba);
+        e->undo();
+        QCOMPARE(allText(e.get()), "id,name\n3,c\n1,a\n2,b\n"_ba);
+    }
+
+    void sortSelectedLinesOnly()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("9\n3\n2\n1\n0\n"_ba));
+        e->setSelection(e->positionFromLine(3), e->positionFromLine(1));
+        Csv::SortOptions o;
+        QVERIFY(CsvEditor::sortByColumn(e->pluginEditor(), o));
+        QCOMPARE(allText(e.get()), "9\n2\n3\n1\n0\n"_ba);
+    }
+};
+
+QTEST_MAIN(CsvTest)
+#include "csv_test.moc"

@@ -1,0 +1,38 @@
+#pragma once
+
+#include <pineapple-notepad/plugin.h>
+
+#include <QObject>
+
+#include <memory>
+
+class QAction;
+
+class CsvPlugin : public QObject, public Pn::Plugin
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID PineappleNotepadPlugin_iid FILE "csvplugin.json")
+    Q_INTERFACES(Pn::Plugin)
+
+public:
+    CsvPlugin();
+    ~CsvPlugin() override;
+
+    bool initialize(Pn::Host *host) override;
+    void updateState(Pn::Editor *editor) override;
+    void shutdown() override;
+
+    // The language entry registered for CSV files (exposed for tests).
+    static QJsonObject languages();
+    static Pn::LexerRegistration lexer();
+
+private:
+    void quickSort(bool descending);
+    void showSortDialog();
+    void selectColumn(bool skipHeader);
+
+    Pn::Host *m_host = nullptr;
+    std::unique_ptr<KXMLGUIClient> m_gui;
+    QList<QAction *> m_editActions;   // need a writable document
+    QList<QAction *> m_viewActions;   // need any document
+};

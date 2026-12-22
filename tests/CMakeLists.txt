@@ -241,3 +241,36 @@ add_test(NAME viewposition_test COMMAND viewposition_test)
 set_tests_properties(viewposition_test PROPERTIES
     ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
 )
+
+add_executable(csv_test)
+target_sources(csv_test PRIVATE
+    csv_test.cpp
+)
+target_link_libraries(csv_test PRIVATE
+    pineapple-notepad-lib
+    pn-csv-core
+    Qt6::Test
+    Qt6::Widgets
+)
+add_test(NAME csv_test COMMAND csv_test)
+set_tests_properties(csv_test PROPERTIES
+    ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+)
+
+add_executable(plugin_manager_test)
+target_sources(plugin_manager_test PRIVATE
+    plugin_manager_test.cpp
+)
+target_link_libraries(plugin_manager_test PRIVATE
+    pineapple-notepad-lib
+    Qt6::Test
+    Qt6::Widgets
+)
+target_compile_definitions(plugin_manager_test PRIVATE
+    PN_PLUGIN_BUILD_DIR="${PN_PLUGIN_BUILD_DIR}"
+)
+add_dependencies(plugin_manager_test pn-csv)
+add_test(NAME plugin_manager_test COMMAND plugin_manager_test)
+set_tests_properties(plugin_manager_test PROPERTIES
+    ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+)

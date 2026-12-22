@@ -1,0 +1,121 @@
+/*
+ * Loads the CSV plugin from the build tree through PluginManager and checks
+ * that what it registers reaches the language catalog, the lexer registry and
+ * the editor.
+ */
+#include "documentmanager.h"
+#include "languageconfigstore.h"
+#include "lexerregistry.h"
+#include "pluginmanager.h"
+#include "sciedit.h"
+
+#include <KActionCollection>
+#include <KXMLGUIClient>
+
+#include <QtTest/QtTest>
+
+using namespace Qt::StringLiterals;
+
+class PluginManagerTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    static const PluginManager::PluginInfo *find(const QList<PluginManager::PluginInfo> &list, const QString &id)
+    {
+        for (const auto &info : list) {
+            if (info.id == id) {
+                return &info;
+            }
+        }
+        return nullptr;
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+    }
+
+    void isEnabled()
+    {
+        PluginManager::PluginInfo info;
+        info.id = u"x"_s;
+        info.enabledByDefault = true;
+        QVERIFY(PluginManager::isEnabled(info, {}, {}));
+        QVERIFY(!PluginManager::isEnabled(info, {}, { u"x"_s }));
+        info.enabledByDefault = false;
+        QVERIFY(!PluginManager::isEnabled(info, {}, {}));
+        QVERIFY(PluginManager::isEnabled(info, { u"x"_s }, {}));
+    }
+
+    // Runs before loadCsvPlugin: a disabled plugin is listed but not loaded.
+    void disabledPluginNotLoaded()
+    {
+        PluginManager manager;
+        manager.loadPlugins({}, { u"csv"_s }, { QStringLiteral(PN_PLUGIN_BUILD_DIR) });
+        const auto *csv = find(manager.plugins(), u"csv"_s);
+        QVERIFY(csv);
+        QVERIFY(!csv->loaded);
+        QVERIFY(csv->error.isEmpty());
+        QVERIFY(!LexerRegistry::contains(u"csvrainbow"_s));
+        QVERIFY(manager.guiClients().isEmpty());
+    }
+
+    void loadCsvPlugin()
+    {
+        PluginManager manager;
+        manager.loadPlugins({}, {}, { QStringLiteral(PN_PLUGIN_BUILD_DIR) });
+        const auto *csv = find(manager.plugins(), u"csv"_s);
+        QVERIFY(csv);
+        QVERIFY2(csv->loaded, qPrintable(csv->error));
+        QCOMPARE(csv->apiVersion, Pn::kPluginApiVersion);
+        QCOMPARE(manager.guiClients().size(), 1);
+
+        QVERIFY(LexerRegistry::contains(u"csvrainbow"_s));
+        QCOMPARE(LanguageConfigStore::associations().extensionToLanguage.value(u"csv"_s), u"csv"_s);
+        QCOMPARE(LanguageConfigStore::associations().languageToLexer.value(u"csv"_s), u"csvrainbow"_s);
+        QVERIFY(LanguageConfigStore::languageSpec(u"csv"_s));
+
+        bool inMenu = false;
+        for (const auto &entry : LanguageConfigStore::defaultMenuEntries()) {
+            inMenu |= entry.languageId == u"csv"_s;
+        }
+        QVERIFY(inMenu);
+
+        // The editor gets the plugin lexer and its column backgrounds.
+        SciEdit editor;
+        editor.setText("a,b\n1,2\n");
+        DocumentManager docs;
+        DocumentManager::applyLexerToEditor(&editor, u"csv"_s, &docs, false, true);
+        QCOMPARE(editor.lexerLanguage(), QByteArray("csvrainbow"));
+        QCOMPARE(editor.languageId(), u"csv"_s);
+        QCOMPARE(editor.styleAt(0), 1);
+        QCOMPARE(editor.styleAt(2), 2);
+        QVERIFY(editor.styleBack(1) != editor.styleBack(2));
+        QVERIFY(editor.styleBack(1) != editor.styleBack(STYLE_DEFAULT));
+
+        // Plugin actions follow the editor state.
+        manager.setCurrentEditorProvider([&editor]() { return &editor; });
+        QAction *sort = manager.guiClients().first()->actionCollection()->action(u"csv_sort_column_asc"_s);
+        QVERIFY(sort);
+        editor.setReadOnly(true);
+        manager.updateState();
+        QVERIFY(!sort->isEnabled());
+        editor.setReadOnly(false);
+        manager.updateState();
+        QVERIFY(sort->isEnabled());
+
+        // Trigger the action: sorts the current editor through the plugin.
+        editor.setText("n\n3\n1\n2\n");
+        editor.gotoPos(0);
+        sort->trigger();
+        QCOMPARE(editor.get_text_range(0, editor.textLength()), QByteArray("n\n1\n2\n3\n"));
+
+        manager.shutdown();
+        QVERIFY(manager.guiClients().isEmpty());
+    }
+};
+
+QTEST_MAIN(PluginManagerTest)
+#include "plugin_manager_test.moc"

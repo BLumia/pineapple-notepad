@@ -11,6 +11,7 @@
 #include <array>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 
 class QDragEnterEvent;
@@ -22,12 +23,19 @@ class QMenu;
 class QUrl;
 class QTimer;
 class SpellCheckController;
+class PluginEditor;
 
 class SciEdit : public ScintillaEdit
 {
     Q_OBJECT
 public:
     explicit SciEdit(QWidget * parent = nullptr);
+    ~SciEdit() override;
+
+    // Language id of the document, empty for plain text.
+    QString languageId() const { return m_languageId; }
+    // The plugin API view of this editor (see plugin-sdk).
+    PluginEditor *pluginEditor();
 
     // Indicator indices of the built-in decorations that are also needed by
     // helpers outside this class (SpellCheckController, tests).
@@ -335,4 +343,5 @@ private:
     // styles participate in spell checking.
     std::array<bool, 256> m_styleNeedsSpellCheck{};
     SpellCheckController *m_spellCheckController = nullptr;
+    std::unique_ptr<PluginEditor> m_pluginEditor;
 };

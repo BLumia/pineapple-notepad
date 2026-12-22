@@ -27,6 +27,7 @@ class EditorArea;
 class DocumentManager;
 class SessionManager;
 class FindReplaceController;
+class PluginManager;
 class SearchResultsDock;
 class FolderWorkspaceDock;
 class FolderWorkspaceManager;
@@ -188,6 +189,7 @@ private:
     QMetaObject::Connection m_cursorPosConnection;
     QMetaObject::Connection m_textChangedConnection;
     FindReplaceController *m_findReplaceController = nullptr;
+    PluginManager *m_pluginManager = nullptr;
     SearchResultsDock *m_searchResultsDock = nullptr;
     FolderWorkspaceDock *m_folderWorkspaceDock = nullptr;
     FolderWorkspaceManager *m_folderWorkspaceManager = nullptr;
