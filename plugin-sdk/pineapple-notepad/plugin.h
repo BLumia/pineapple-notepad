@@ -150,10 +150,6 @@ public:
     //             "styles": { "<styleId>": { "textStyle": "Normal", ... } } } }
     // They are added to the default Language menu.
     virtual void registerLanguages(const QJsonObject &languages) = 0;
-    // A Scintilla indicator number (SCI_INDICSETSTYLE, SCI_INDICATORFILLRANGE,
-    // ...) for this plugin's own use, distinct from the application's and
-    // other plugins' indicators. Returns -1 when none is left.
-    virtual int allocateIndicator() = 0;
     // Merge the client's actions and menus (KXMLGUI rc) into the main window.
     // The plugin keeps ownership and must delete the client in shutdown().
     virtual void addGuiClient(KXMLGUIClient *client) = 0;
@@ -177,9 +173,9 @@ public:
     // scroll position changed (Scintilla's SCN_UPDATEUI), and when another
     // editor becomes current. updated holds SC_UPDATE_* flags. Called often:
     // keep it fast. SC_UPDATE_CONTENT is also raised by style and indicator
-    // changes, including a plugin's own: react to SC_UPDATE_SELECTION,
-    // SC_UPDATE_TEXT and the scroll flags instead, or changing indicators
-    // here would call this again endlessly.
+    // changes, including a plugin's own: to avoid calling yourself again
+    // endlessly, react to SC_UPDATE_SELECTION, SC_UPDATE_TEXT and the scroll
+    // flags instead.
     virtual void editorUpdated(Editor *editor, int updated) { Q_UNUSED(editor) Q_UNUSED(updated) }
     // Called before the application quits. Delete GUI clients here.
     virtual void shutdown() {}

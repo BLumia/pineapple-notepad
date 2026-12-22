@@ -184,14 +184,6 @@ void PluginManager::editorUpdated(SciEdit *editor, int updated)
     }
 }
 
-int PluginManager::allocateIndicator()
-{
-    if (m_nextIndicator > kLastPluginIndicator) {
-        return -1;
-    }
-    return m_nextIndicator++;
-}
-
 void PluginManager::shutdown()
 {
     if (m_shutDown) {

@@ -381,19 +381,11 @@ private slots:
         std::unique_ptr<SciEdit> e(createEditor("ID,Name,Lang\n1,Anna,sv\n2,Bo,en\n"_ba));
         e->resize(600, 300);
         Pn::Editor *pe = e->pluginEditor();
-        const int ind = 12;
-        CsvColumnOutline outline(ind);
+        CsvColumnOutline outline;
         auto outlined = [&]() {
             QList<QByteArray> texts;
-            for (sptr_t pos = 0; pos < e->length();) {
-                const sptr_t end = e->indicatorEnd(ind, pos);
-                if (e->indicatorValueAt(ind, pos)) {
-                    texts.append(e->get_text_range(int(pos), int(end)));
-                }
-                if (end <= pos) {
-                    break;
-                }
-                pos = end;
+            for (const auto &[start, end] : outline.outlinedCells(pe)) {
+                texts.append(e->get_text_range(int(start), int(end)));
             }
             return texts;
         };
@@ -401,7 +393,6 @@ private slots:
         e->gotoPos(4); // in "Name"
         outline.update(pe, true);
         QCOMPARE(outlined(), (QList<QByteArray>{ "Name", "Anna", "Bo" }));
-        QCOMPARE(e->indicStyle(ind), INDIC_STRAIGHTBOX);
 
         e->gotoPos(e->positionFromLine(2) + 6); // in "en"
         outline.update(pe, true);
@@ -424,6 +415,52 @@ private slots:
         e->setILexer(0);
         outline.update(pe, true);
         QVERIFY(outlined().isEmpty());
+    }
+
+    void outlineDrawsSidesOnly()
+    {
+        // Two rows of the same cell width: the outline is two vertical lines
+        // at the cell's left and right; no line between the rows.
+        std::unique_ptr<SciEdit> e(createEditor("a,bbbb,c\na,bbbb,c\n"_ba));
+        e->styleSetBack(STYLE_DEFAULT, 0xFFFFFF);
+        e->styleSetFore(STYLE_DEFAULT, 0x000000);
+        for (int s = 0; s <= CsvLexer::kHiddenStyle; ++s) {
+            e->styleSetBack(s, 0xFFFFFF);
+            e->styleSetFore(s, 0xFFFFFF); // text invisible: only the outline is dark
+        }
+        e->setMarginWidthN(0, 0);
+        e->setMarginWidthN(1, 0);
+        e->setCaretStyle(CARETSTYLE_INVISIBLE);
+        e->setCaretLineVisible(false);
+        e->resize(400, 200);
+        e->show();
+        QVERIFY(QTest::qWaitForWindowExposed(e.get()));
+        e->gotoPos(3);
+        CsvColumnOutline outline;
+        outline.update(e->pluginEditor(), true);
+        QTest::qWait(50);
+        const QImage img = e->grab().toImage();
+
+        const int left = int(e->pointXFromPosition(2));
+        const int right = int(e->pointXFromPosition(6));
+        const int top = int(e->pointYFromPosition(2));
+        const int bottom = int(e->pointYFromPosition(e->positionFromLine(1))) + int(e->textHeight(1));
+        auto dark = [&](int x, int y) { return qGray(img.pixel(x, y)) < 160; };
+        auto darkInColumn = [&](int x) {
+            int n = 0;
+            for (int y = top; y < bottom; ++y) n += dark(x, y);
+            return n;
+        };
+        // Sides: a dark line within a pixel of each edge, over both rows.
+        const int leftLine = qMax(darkInColumn(left - 1), darkInColumn(left));
+        const int rightLine = qMax(darkInColumn(right), darkInColumn(right + 1));
+        QVERIFY2(leftLine >= (bottom - top) - 2, qPrintable(u"left %1 of %2"_s.arg(leftLine).arg(bottom - top)));
+        QVERIFY2(rightLine >= (bottom - top) - 2, qPrintable(u"right %1 of %2"_s.arg(rightLine).arg(bottom - top)));
+        // No top, bottom or between-row lines inside the cell.
+        const int midX = (left + right) / 2;
+        for (int y = qMax(0, top - 2); y < qMin(img.height(), bottom + 2); ++y) {
+            QVERIFY2(!dark(midX, y), qPrintable(u"dark pixel inside at y=%1"_s.arg(y)));
+        }
     }
 
     void copyLeavesOutHiddenColumns()

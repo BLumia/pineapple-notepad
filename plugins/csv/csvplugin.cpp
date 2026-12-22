@@ -125,17 +125,12 @@ bool CsvPlugin::initialize(Pn::Host *host)
         }
     });
 
-    // Outline the caret's column. The indicator may be unavailable if other
-    // plugins took them all; then the action stays disabled.
-    const int indicator = host->allocateIndicator();
-    if (indicator >= 0) {
-        m_outline = std::make_unique<CsvColumnOutline>(indicator);
-    }
+    // Outline the sides of the caret's column.
+    m_outline = std::make_unique<CsvColumnOutline>();
     m_outlineAction = ac->addAction(u"csv_outline_column"_s);
     m_outlineAction->setText(tr("Outline Current Column"));
     m_outlineAction->setCheckable(true);
     m_outlineAction->setChecked(KSharedConfig::openConfig()->group(u"CsvPlugin"_s).readEntry("OutlineCurrentColumn", true));
-    m_outlineAction->setEnabled(m_outline != nullptr);
     connect(m_outlineAction, &QAction::toggled, this, [this](bool on) {
         KConfigGroup group = KSharedConfig::openConfig()->group(u"CsvPlugin"_s);
         group.writeEntry("OutlineCurrentColumn", on); // saved on quit
@@ -203,8 +198,7 @@ void CsvPlugin::showColumnsDialog()
 
 void CsvPlugin::editorUpdated(Pn::Editor *editor, int updated)
 {
-    // Ignore SC_UPDATE_CONTENT alone: drawing the outline raises it.
-    if (!m_outline || !(updated & (SC_UPDATE_SELECTION | SC_UPDATE_TEXT | SC_UPDATE_V_SCROLL))) {
+    if (!m_outline || !(updated & (SC_UPDATE_SELECTION | SC_UPDATE_TEXT | SC_UPDATE_V_SCROLL | SC_UPDATE_H_SCROLL))) {
         return;
     }
     m_outline->update(editor, m_outlineAction && m_outlineAction->isChecked(), updated & SC_UPDATE_TEXT);
