@@ -828,6 +828,11 @@ void SciEdit::addSpellCheckMenuSection(QMenu *menu, const QString &word, sptr_t 
 
 void SciEdit::keyPressEvent(QKeyEvent *event)
 {
+    if (event && event->matches(QKeySequence::Copy)) {
+        copyVisible();
+        event->accept();
+        return;
+    }
     if (multipleSelection() && m_columnSel2MultiEdit && event) {
         const int key = event->key();
         const int selMode = selectionMode();
@@ -862,6 +867,80 @@ void SciEdit::keyPressEvent(QKeyEvent *event)
         }
     }
     ScintillaEdit::keyPressEvent(event);
+}
+
+QByteArray SciEdit::visibleSelectionText(bool *hasHidden)
+{
+    bool skipped = false;
+
+    // Style visibility, looked up once per style.
+    std::array<signed char, 256> visible;
+    visible.fill(-1);
+    auto isVisible = [&](unsigned char style) {
+        if (visible[style] < 0) {
+            visible[style] = styleVisible(style) ? 1 : 0;
+        }
+        return visible[style] == 1;
+    };
+
+    struct Range { sptr_t start; sptr_t end; };
+    QList<Range> ranges;
+    for (sptr_t i = 0; i < selections(); ++i) {
+        const sptr_t start = selectionNStart(i);
+        const sptr_t end = selectionNEnd(i);
+        ranges.append({ qMin(start, end), qMax(start, end) });
+    }
+    std::sort(ranges.begin(), ranges.end(), [](const Range &a, const Range &b) { return a.start < b.start; });
+
+    QList<QByteArray> pieces;
+    for (const Range &r : std::as_const(ranges)) {
+        QByteArray piece;
+        if (r.end > r.start) {
+            // Text and style bytes interleaved, plus two terminating NULs.
+            QByteArray styled(2 * (r.end - r.start) + 2, '\0');
+            Sci_TextRangeFull tr { { r.start, r.end }, styled.data() };
+            send(SCI_GETSTYLEDTEXTFULL, 0, reinterpret_cast<sptr_t>(&tr));
+            piece.reserve(r.end - r.start);
+            for (sptr_t k = 0; k < r.end - r.start; ++k) {
+                const char ch = styled.at(2 * k);
+                const unsigned char style = static_cast<unsigned char>(styled.at(2 * k + 1));
+                if (isVisible(style)) {
+                    piece.append(ch);
+                } else {
+                    skipped = true;
+                }
+            }
+        }
+        pieces.append(piece);
+    }
+
+    if (hasHidden) {
+        *hasHidden = skipped;
+    }
+
+    // Join like Scintilla's copy: rectangular selections one line each,
+    // other multiple selections with the copy separator.
+    const bool rectangular = selectionMode() == SC_SEL_RECTANGLE || selectionMode() == SC_SEL_THIN;
+    if (rectangular && pieces.size() > 1) {
+        const QByteArray eol = eolString();
+        QByteArray text;
+        for (const QByteArray &piece : std::as_const(pieces)) {
+            text += piece + eol;
+        }
+        return text;
+    }
+    return pieces.join(copySeparator());
+}
+
+void SciEdit::copyVisible()
+{
+    bool hasHidden = false;
+    const QByteArray text = visibleSelectionText(&hasHidden);
+    if (!hasHidden) {
+        copy(); // keeps Scintilla's own clipboard formats (e.g. rectangular)
+        return;
+    }
+    copyText(text.size(), text.constData());
 }
 
 void SciEdit::mouseMoveEvent(QMouseEvent *event)

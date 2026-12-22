@@ -717,7 +717,7 @@ void MainWindow::setupActions()
     KStandardAction::undo(this, [withEditor]() { withEditor([](SciEdit *e) { e->undo(); }); }, actionCollection());
     KStandardAction::redo(this, [withEditor]() { withEditor([](SciEdit *e) { e->redo(); }); }, actionCollection());
     KStandardAction::cut(this, [withEditor]() { withEditor([](SciEdit *e) { e->cut(); }); }, actionCollection());
-    KStandardAction::copy(this, [withEditor]() { withEditor([](SciEdit *e) { e->copy(); }); }, actionCollection());
+    KStandardAction::copy(this, [withEditor]() { withEditor([](SciEdit *e) { e->copyVisible(); }); }, actionCollection());
     KStandardAction::paste(this, [withEditor]() { withEditor([](SciEdit *e) { e->paste(); }); }, actionCollection());
     KStandardAction::selectAll(this, [withEditor]() { withEditor([](SciEdit *e) { e->selectAll(); }); }, actionCollection());
 

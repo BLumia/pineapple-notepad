@@ -10,6 +10,8 @@
 
 #include <Scintilla.h>
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QtTest/QtTest>
 
 using namespace Qt::StringLiterals;
@@ -333,6 +335,38 @@ private slots:
         QCOMPARE(e->styleAt(0), CsvLexer::kFirstColumnStyle);
         // Text is never changed.
         QCOMPARE(allText(e.get()), "a,b,c\n"_ba);
+    }
+
+    void copyLeavesOutHiddenColumns()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("ID,Name,Lang,Text\n1,Anna,sv,Hej\n2,Bo,en,\"Hi, you\"\n"_ba));
+        // Without hidden text, copy is Scintilla's regular copy.
+        bool hasHidden = true;
+        e->selectAll();
+        QCOMPARE(e->visibleSelectionText(&hasHidden), allText(e.get()));
+        QVERIFY(!hasHidden);
+
+        // The plugin registers kHiddenStyle as invisible; do that by hand here.
+        e->styleSetVisible(CsvLexer::kHiddenStyle, false);
+        CsvEditor::setHiddenColumns(e->pluginEditor(), { 1, 2 });
+
+        e->selectAll();
+        QCOMPARE(e->visibleSelectionText(&hasHidden), "ID,Text\n1,Hej\n2,\"Hi, you\"\n"_ba);
+        QVERIFY(hasHidden);
+
+        // One row.
+        e->setSelection(e->lineEndPosition(1), e->positionFromLine(1));
+        QCOMPARE(e->visibleSelectionText(), "1,Hej"_ba);
+
+        // Through the clipboard.
+        e->copyVisible();
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"1,Hej"_s);
+
+        // Ctrl+C in the editor takes the same path.
+        e->setSelection(e->lineEndPosition(2), e->positionFromLine(2));
+        e->show();
+        QTest::keyClick(e.get(), Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), u"2,\"Hi, you\""_s);
     }
 
     void sortSelectedLinesOnly()

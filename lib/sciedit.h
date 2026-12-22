@@ -90,6 +90,15 @@ public:
     // out while painting, so the top line is verified again after painting.
     void restoreViewPosition(const ViewPosition &pos);
 
+    // Copy the selection to the clipboard, leaving out text drawn in an
+    // invisible style (e.g. hidden CSV columns), so the clipboard gets what
+    // is shown. Without hidden text in the selection this is Scintilla's
+    // regular copy.
+    void copyVisible();
+    // The selected text as copyVisible() would copy it; hasHidden tells
+    // whether any hidden text was left out.
+    QByteArray visibleSelectionText(bool *hasHidden = nullptr);
+
     void setThemeId(const QString &themeId);
     void sendColor(unsigned int iMessage, uptr_t wParam, const QColor &col) const;
     void toggleComment();
