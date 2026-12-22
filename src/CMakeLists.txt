@@ -25,6 +25,7 @@ RESOURCE_PREFIX "/i18n"
 LUPDATE_OPTIONS -no-ui-lines -locations none # -no-obsolete
 TS_FILES
     translations/pineapple-notepad_en.ts
+    translations/pineapple-notepad_sv.ts
     translations/pineapple-notepad_zh_CN.ts
 )
 
