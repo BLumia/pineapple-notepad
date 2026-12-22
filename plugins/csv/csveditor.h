@@ -35,6 +35,14 @@ bool sortsSelection(Pn::Editor *editor);
 // ignored. Returns false if nothing was changed.
 bool sortByColumn(Pn::Editor *editor, const Csv::SortOptions &options);
 
+// Whether the editor uses the CSV lexer (needed to hide columns).
+bool isCsvLexer(Pn::Editor *editor);
+
+// 0-based indices of the columns hidden in this editor (view only, the text
+// is unchanged). Requires the CSV lexer.
+QList<int> hiddenColumns(Pn::Editor *editor);
+void setHiddenColumns(Pn::Editor *editor, const QList<int> &columns);
+
 // Select the given column in every record (multiple selections). The record
 // at the caret becomes the main selection. Returns the number of selections.
 int selectColumn(Pn::Editor *editor, int column, bool skipHeader = false);

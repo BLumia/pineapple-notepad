@@ -37,6 +37,12 @@ std::function<QColor(int, const QColor &)> styleBackground(const QString &name)
     return it == registry().constEnd() ? nullptr : it->styleBackground;
 }
 
+QList<int> hiddenStyles(const QString &name)
+{
+    const auto it = registry().constFind(name);
+    return it == registry().constEnd() ? QList<int>() : it->hiddenStyles;
+}
+
 void clear()
 {
     registry().clear();

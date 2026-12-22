@@ -32,6 +32,7 @@
 #include <QByteArray>
 #include <QColor>
 #include <QJsonObject>
+#include <QList>
 #include <QLocale>
 #include <QString>
 #include <QtPlugin>
@@ -128,6 +129,9 @@ struct LexerRegistration {
     // Optional: background colour for a style, given the theme's editor
     // background. Return an invalid QColor to keep the theme default.
     std::function<QColor(int style, const QColor &editorBackground)> styleBackground;
+    // Optional: styles the editor draws invisible and zero width, e.g. to hide
+    // parts of the text without changing it.
+    QList<int> hiddenStyles;
 };
 
 // What the application offers to plugins.

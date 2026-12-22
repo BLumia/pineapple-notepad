@@ -112,6 +112,41 @@ private slots:
         sort->trigger();
         QCOMPARE(editor.get_text_range(0, editor.textLength()), QByteArray("n\n1\n2\n3\n"));
 
+        // Hidden columns take no space: with columns 1-2 hidden, "dd" starts
+        // right after "a,".
+        {
+            SciEdit hiddenEditor;
+            hiddenEditor.setText("a,bb,c,dd\n");
+            DocumentManager hiddenDocs;
+            DocumentManager::applyLexerToEditor(&hiddenEditor, u"csv"_s, &hiddenDocs, false, true);
+            hiddenEditor.resize(600, 100);
+            hiddenEditor.show();
+            const int ddBefore = int(hiddenEditor.pointXFromPosition(7));
+            hiddenEditor.setProperty("lexer.csv.hidden.columns", "1,2");
+            hiddenEditor.colourise(0, -1);
+            QVERIFY(!hiddenEditor.styleVisible(11));
+            const int aEnd = int(hiddenEditor.pointXFromPosition(1));
+            const int ddAfter = int(hiddenEditor.pointXFromPosition(7));
+            QVERIFY(ddAfter < ddBefore);
+            // Only the shown "," (from position 6) lies between "a" and "dd".
+            const int commaWidth = int(hiddenEditor.textWidth(STYLE_DEFAULT, ","));
+            QVERIFY2(std::abs((ddAfter - aEnd) - commaWidth) <= 1,
+                     qPrintable(u"a ends %1, dd starts %2, comma %3"_s.arg(aEnd).arg(ddAfter).arg(commaWidth)));
+
+            // Show All Columns is enabled only while something is hidden.
+            manager.setCurrentEditorProvider([&hiddenEditor]() { return &hiddenEditor; });
+            KActionCollection *ac = manager.guiClients().first()->actionCollection();
+            QAction *showAll = ac->action(u"csv_show_all_columns"_s);
+            QVERIFY(showAll);
+            manager.updateState();
+            QVERIFY(showAll->isEnabled());
+            QVERIFY(ac->action(u"csv_show_columns"_s)->isEnabled());
+            showAll->trigger();
+            QCOMPARE(int(hiddenEditor.pointXFromPosition(7)), ddBefore);
+            QVERIFY(!showAll->isEnabled());
+            manager.setCurrentEditorProvider([&editor]() { return &editor; });
+        }
+
         manager.shutdown();
         QVERIFY(manager.guiClients().isEmpty());
     }

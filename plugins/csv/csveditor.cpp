@@ -22,8 +22,8 @@ sptr_t positionFromLine(Pn::Editor *e, sptr_t line) { return e->send(SCI_POSITIO
 
 char delimiter(Pn::Editor *editor)
 {
-    if (editor->lexerName() == QByteArray(CsvLexer::kLexerName)) {
-        const QByteArray forced = editor->lexerProperty("lexer.csv.delimiter");
+    if (isCsvLexer(editor)) {
+        const QByteArray forced = editor->lexerProperty(CsvLexer::kDelimiterProperty);
         if (forced == "tab" || forced == "\\t") {
             return '\t';
         }
@@ -123,6 +123,47 @@ bool sortByColumn(Pn::Editor *editor, const Csv::SortOptions &options)
     editor->send(SCI_GOTOPOS, positionFromLine(editor, std::min(caretLine, lastLine)));
     editor->send(SCI_SETFIRSTVISIBLELINE, firstVisible);
     return true;
+}
+
+bool isCsvLexer(Pn::Editor *editor)
+{
+    return editor->lexerName() == QByteArray(CsvLexer::kLexerName);
+}
+
+QList<int> hiddenColumns(Pn::Editor *editor)
+{
+    QList<int> columns;
+    if (!isCsvLexer(editor)) {
+        return columns;
+    }
+    for (const QByteArray &item : editor->lexerProperty(CsvLexer::kHiddenColumnsProperty).split(',')) {
+        bool ok = false;
+        const int column = item.trimmed().toInt(&ok);
+        if (ok && column >= 0 && !columns.contains(column)) {
+            columns.append(column);
+        }
+    }
+    std::sort(columns.begin(), columns.end());
+    return columns;
+}
+
+void setHiddenColumns(Pn::Editor *editor, const QList<int> &columns)
+{
+    if (!isCsvLexer(editor)) {
+        return;
+    }
+    QList<int> sorted = columns;
+    std::sort(sorted.begin(), sorted.end());
+    QByteArrayList items;
+    for (int column : std::as_const(sorted)) {
+        if (column >= 0) {
+            items.append(QByteArray::number(column));
+        }
+    }
+    const QByteArray value = items.join(',');
+    editor->send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>(CsvLexer::kHiddenColumnsProperty),
+                 reinterpret_cast<sptr_t>(value.constData()));
+    editor->send(SCI_COLOURISE, 0, -1);
 }
 
 int selectColumn(Pn::Editor *editor, int column, bool skipHeader)

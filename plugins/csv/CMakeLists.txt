@@ -13,6 +13,7 @@ pn_add_plugin(pn-csv
 SOURCES
     csvplugin.cpp csvplugin.h csvplugin.json
     csvsortdialog.cpp csvsortdialog.h
+    csvcolumnsdialog.cpp csvcolumnsdialog.h
 LINK
     pn-csv-core
 )

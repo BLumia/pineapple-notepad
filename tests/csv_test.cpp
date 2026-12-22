@@ -270,6 +270,71 @@ private slots:
         }
     }
 
+    void lexerHidesColumns()
+    {
+        // Columns: 0 a, 1 bb, 2 c, 3 dd. Hide 1 and 2: shown text is "a,dd".
+        std::unique_ptr<SciEdit> e(createEditor("a,bb,c,dd\n"_ba));
+        e->setProperty(CsvLexer::kHiddenColumnsProperty, "1,2");
+        e->colourise(0, -1);
+        const int hidden = CsvLexer::kHiddenStyle;
+        const int col0 = CsvLexer::kFirstColumnStyle;
+        const QList<int> expected = {
+            col0,                    // a
+            hidden,                  // , before hidden column 1
+            hidden, hidden,          // bb
+            hidden,                  // ,
+            hidden,                  // c
+            CsvLexer::kDelimiterStyle, // , between c (hidden) and dd: shown, separates a and dd
+            col0 + 3, col0 + 3,      // dd keeps its own column colour
+        };
+        for (int i = 0; i < expected.size(); ++i) {
+            QVERIFY2(e->styleAt(i) == expected[i], qPrintable(u"pos %1: %2 != %3"_s.arg(i).arg(e->styleAt(i)).arg(expected[i])));
+        }
+    }
+
+    void lexerHidesFirstColumn()
+    {
+        // Hiding the first column also hides the delimiter after it.
+        std::unique_ptr<SciEdit> e(createEditor("a,b,c\n"_ba));
+        e->setProperty(CsvLexer::kHiddenColumnsProperty, "0");
+        e->colourise(0, -1);
+        QCOMPARE(e->styleAt(0), CsvLexer::kHiddenStyle);
+        QCOMPARE(e->styleAt(1), CsvLexer::kHiddenStyle);
+        QCOMPARE(e->styleAt(2), CsvLexer::kFirstColumnStyle + 1);
+        QCOMPARE(e->styleAt(3), CsvLexer::kDelimiterStyle);
+    }
+
+    void lexerHidesMultilineField()
+    {
+        // A quoted field spanning lines stays hidden on its second line, and
+        // the delimiter after it is shown (a was shown before it).
+        std::unique_ptr<SciEdit> e(createEditor("a,\"x\ny\",c\nd,e,f\n"_ba));
+        e->setProperty(CsvLexer::kHiddenColumnsProperty, "1");
+        e->colourise(0, -1);
+        const sptr_t line1 = e->positionFromLine(1);
+        QCOMPARE(e->styleAt(line1), CsvLexer::kHiddenStyle);          // y
+        QCOMPARE(e->styleAt(line1 + 1), CsvLexer::kHiddenStyle);      // closing quote
+        QCOMPARE(e->styleAt(line1 + 2), CsvLexer::kDelimiterStyle);   // , before c
+        QCOMPARE(e->styleAt(line1 + 3), CsvLexer::kFirstColumnStyle + 2);
+        const sptr_t line2 = e->positionFromLine(2);
+        QCOMPARE(e->styleAt(line2), CsvLexer::kFirstColumnStyle);     // d
+        QCOMPARE(e->styleAt(line2 + 2), CsvLexer::kHiddenStyle);      // e
+    }
+
+    void hiddenColumnsRoundTrip()
+    {
+        std::unique_ptr<SciEdit> e(createEditor("a,b,c\n"_ba));
+        QVERIFY(CsvEditor::isCsvLexer(e->pluginEditor()));
+        QVERIFY(CsvEditor::hiddenColumns(e->pluginEditor()).isEmpty());
+        CsvEditor::setHiddenColumns(e->pluginEditor(), { 2, 0 });
+        QCOMPARE(CsvEditor::hiddenColumns(e->pluginEditor()), (QList<int>{ 0, 2 }));
+        QCOMPARE(e->styleAt(0), CsvLexer::kHiddenStyle);
+        CsvEditor::setHiddenColumns(e->pluginEditor(), {});
+        QCOMPARE(e->styleAt(0), CsvLexer::kFirstColumnStyle);
+        // Text is never changed.
+        QCOMPARE(allText(e.get()), "a,b,c\n"_ba);
+    }
+
     void sortSelectedLinesOnly()
     {
         std::unique_ptr<SciEdit> e(createEditor("9\n3\n2\n1\n0\n"_ba));

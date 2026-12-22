@@ -37,6 +37,7 @@ private slots:
         KActionCollection *ac = manager.guiClients().first()->actionCollection();
         QCOMPARE(ac->action(u"csv_sort_column_asc"_s)->text(), u"Sortera stigande efter aktuell kolumn"_s);
         QCOMPARE(ac->action(u"csv_select_column"_s)->text(), u"Markera aktuell kolumn"_s);
+        QCOMPARE(ac->action(u"csv_show_columns"_s)->text(), u"Visa kolumner..."_s);
 
         // Plural forms and the dialog context are in the catalogue too.
         QCOMPARE(QCoreApplication::translate("CsvPlugin", "%n cell(s) selected.", nullptr, 1), u"1 cell markerad."_s);

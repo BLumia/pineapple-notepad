@@ -1,6 +1,7 @@
 #include "csvplugin.h"
 #include "csveditor.h"
 #include "csvlexer.h"
+#include "csvcolumnsdialog.h"
 #include "csvsortdialog.h"
 
 #include <KActionCollection>
@@ -36,6 +37,7 @@ QJsonObject CsvPlugin::languages()
     for (int i = 0; i < CsvLexer::kColumnStyleCount; ++i) {
         styles.insert(QString::number(CsvLexer::kFirstColumnStyle + i), QJsonObject{ { u"textStyle"_s, u"Normal"_s } });
     }
+    styles.insert(QString::number(CsvLexer::kHiddenStyle), QJsonObject{ { u"textStyle"_s, u"Normal"_s } });
     return QJsonObject{
         { u"csv"_s, QJsonObject{
             { u"displayName"_s, u"CSV"_s },
@@ -58,6 +60,7 @@ Pn::LexerRegistration CsvPlugin::lexer()
         }
         return CsvLexer::columnBackground(column, editorBackground);
     };
+    reg.hiddenStyles = { CsvLexer::kHiddenStyle };
     return reg;
 }
 
@@ -104,8 +107,25 @@ bool CsvPlugin::initialize(Pn::Host *host)
     selectNoHeader->setText(tr("Select Current Column (Without Header)"));
     connect(selectNoHeader, &QAction::triggered, this, [this]() { selectColumn(true); });
 
+    QAction *showColumns = ac->addAction(u"csv_show_columns"_s);
+    showColumns->setText(tr("Show Columns..."));
+    showColumns->setIcon(QIcon::fromTheme(u"view-file-columns"_s));
+    connect(showColumns, &QAction::triggered, this, &CsvPlugin::showColumnsDialog);
+
+    QAction *showAllColumns = ac->addAction(u"csv_show_all_columns"_s);
+    showAllColumns->setText(tr("Show All Columns"));
+    connect(showAllColumns, &QAction::triggered, this, [this]() {
+        if (Pn::Editor *e = m_host ? m_host->currentEditor() : nullptr) {
+            CsvEditor::setHiddenColumns(e, {});
+            updateState(e);
+            m_host->showStatusMessage(tr("All columns shown."), 4000);
+        }
+    });
+
     m_editActions = { sortAsc, sortDesc, sortDialog };
     m_viewActions = { select, selectNoHeader };
+    m_showColumnsAction = showColumns;
+    m_showAllColumnsAction = showAllColumns;
 
     client->loadXml();
     host->addGuiClient(m_gui.get());
@@ -121,12 +141,47 @@ void CsvPlugin::updateState(Pn::Editor *editor)
     for (QAction *a : std::as_const(m_viewActions)) {
         a->setEnabled(editor != nullptr);
     }
+    // Hiding columns needs the CSV lexer (Language > CSV).
+    const bool csv = editor && CsvEditor::isCsvLexer(editor);
+    if (m_showColumnsAction) {
+        m_showColumnsAction->setEnabled(csv);
+    }
+    if (m_showAllColumnsAction) {
+        m_showAllColumnsAction->setEnabled(csv && !CsvEditor::hiddenColumns(editor).isEmpty());
+    }
+}
+
+void CsvPlugin::showColumnsDialog()
+{
+    Pn::Editor *e = m_host ? m_host->currentEditor() : nullptr;
+    if (!e || !CsvEditor::isCsvLexer(e)) {
+        return;
+    }
+    const int count = CsvEditor::columnCount(e);
+    // The first row labels the columns: header names, or sample values.
+    CsvColumnsDialog dialog(CsvEditor::firstRecordValues(e), count, CsvEditor::hiddenColumns(e),
+                            m_host->mainWindow());
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    Pn::Editor *current = m_host->currentEditor();
+    if (!current || !CsvEditor::isCsvLexer(current)) {
+        return;
+    }
+    const QList<int> hidden = dialog.hiddenColumns();
+    CsvEditor::setHiddenColumns(current, hidden);
+    updateState(current);
+    m_host->showStatusMessage(hidden.isEmpty()
+        ? tr("All columns shown.")
+        : tr("Showing %1 of %2 columns.").arg(count - hidden.size()).arg(count), 4000);
 }
 
 void CsvPlugin::shutdown()
 {
     m_editActions.clear();
     m_viewActions.clear();
+    m_showColumnsAction = nullptr;
+    m_showAllColumnsAction = nullptr;
     m_gui.reset();
     if (m_translator) {
         QCoreApplication::removeTranslator(m_translator.get());

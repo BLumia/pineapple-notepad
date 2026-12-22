@@ -2,6 +2,33 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="sv">
 <context>
+    <name>CsvColumnsDialog</name>
+    <message>
+        <source>Show Columns</source>
+        <translation>Visa kolumner</translation>
+    </message>
+    <message>
+        <source>Columns to show. Hidden columns stay in the file; only the view changes.</source>
+        <translation>Kolumner som ska visas. Dolda kolumner finns kvar i filen, bara visningen ändras.</translation>
+    </message>
+    <message>
+        <source>Column %1</source>
+        <translation>Kolumn %1</translation>
+    </message>
+    <message>
+        <source>Column %1: %2</source>
+        <translation>Kolumn %1: %2</translation>
+    </message>
+    <message>
+        <source>Select &amp;All</source>
+        <translation>Markera &amp;alla</translation>
+    </message>
+    <message>
+        <source>Select &amp;None</source>
+        <translation>Markera &amp;inga</translation>
+    </message>
+</context>
+<context>
     <name>CsvPlugin</name>
     <message>
         <source>CSV Tools</source>
@@ -26,6 +53,22 @@
     <message>
         <source>Select Current Column (Without Header)</source>
         <translation>Markera aktuell kolumn (utan rubrikrad)</translation>
+    </message>
+    <message>
+        <source>Show Columns...</source>
+        <translation>Visa kolumner...</translation>
+    </message>
+    <message>
+        <source>Show All Columns</source>
+        <translation>Visa alla kolumner</translation>
+    </message>
+    <message>
+        <source>All columns shown.</source>
+        <translation>Alla kolumner visas.</translation>
+    </message>
+    <message>
+        <source>Showing %1 of %2 columns.</source>
+        <translation>Visar %1 av %2 kolumner.</translation>
     </message>
     <message>
         <source>Sorted by column %1 (header row kept on top).</source>

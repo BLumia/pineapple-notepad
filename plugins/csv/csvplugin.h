@@ -31,10 +31,13 @@ private:
     void quickSort(bool descending);
     void showSortDialog();
     void selectColumn(bool skipHeader);
+    void showColumnsDialog();
 
     Pn::Host *m_host = nullptr;
     std::unique_ptr<KXMLGUIClient> m_gui;
     std::unique_ptr<QTranslator> m_translator;
     QList<QAction *> m_editActions;   // need a writable document
     QList<QAction *> m_viewActions;   // need any document
+    QAction *m_showColumnsAction = nullptr;
+    QAction *m_showAllColumnsAction = nullptr;
 };

@@ -1886,6 +1886,14 @@ void SciEdit::applyLexerStyles()
         setCaretLineLayer(SC_LAYER_UNDER_TEXT);
         setElementColour(SC_ELEMENT_CARET_LINE_BACK, toBgr(textColor) | (kTranslucentCaretLineAlpha << 24));
     }
+
+    // Plugin lexers may hide styles (applyTheme()'s styleClearAll() made
+    // every style visible again).
+    for (int styleId : LexerRegistry::hiddenStyles(QString::fromUtf8(lexerLanguage()))) {
+        if (styleId >= 0 && styleId <= STYLE_MAX) {
+            styleSetVisible(styleId, false);
+        }
+    }
 }
 
 void SciEdit::applyKshExtendedStyles(const QString &baseThemeId,

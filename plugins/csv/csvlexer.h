@@ -12,12 +12,20 @@
 //
 // Property "lexer.csv.delimiter": a single character to force the delimiter
 // (use "\t" or "tab" for tab). Empty means auto-detect from the first lines.
+//
+// Property "lexer.csv.hidden.columns": comma separated 0-based column indices
+// to hide. Their fields get kHiddenStyle, which the editor draws invisible and
+// zero width. A delimiter is hidden too unless it separates two shown fields,
+// so the shown columns read like a CSV of their own. The text is unchanged.
 namespace CsvLexer
 {
 inline constexpr char kLexerName[] = "csvrainbow";
 inline constexpr int kDelimiterStyle = 0;
 inline constexpr int kFirstColumnStyle = 1;
 inline constexpr int kColumnStyleCount = 10;
+inline constexpr int kHiddenStyle = kFirstColumnStyle + kColumnStyleCount;
+inline constexpr char kDelimiterProperty[] = "lexer.csv.delimiter";
+inline constexpr char kHiddenColumnsProperty[] = "lexer.csv.hidden.columns";
 
 // Background colour of a column style, tinted towards the given editor
 // background so it fits both light and dark themes.
