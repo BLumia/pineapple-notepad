@@ -288,8 +288,8 @@ target_compile_definitions(plugin_translation_test PRIVATE
     PN_PLUGIN_BUILD_DIR="${PN_PLUGIN_BUILD_DIR}"
 )
 add_dependencies(plugin_translation_test pn-csv)
-# Looks up the plugin's texts by hand; they are not the application's.
-set_target_properties(plugin_translation_test PROPERTIES QT_EXCLUDE_FROM_TRANSLATION ON)
+# These look up the plugin's texts by hand; they are not the application's.
+set_target_properties(plugin_translation_test csv_test PROPERTIES QT_EXCLUDE_FROM_TRANSLATION ON)
 add_test(NAME plugin_translation_test COMMAND plugin_translation_test)
 set_tests_properties(plugin_translation_test PROPERTIES
     ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
