@@ -14,8 +14,8 @@
 //
 // The JSON metadata file must contain:
 //     "Id"               unique id, e.g. "csv"
-//     "Name"             display name
-//     "Description"      one line
+//     "Name"             display name; "Name[sv]" etc. for translations
+//     "Description"      one line; "Description[sv]" etc. for translations
 //     "Version"          plugin version string
 //     "ApiVersion"       Pn::kPluginApiVersion the plugin was built against
 //     "EnabledByDefault" bool, optional (default true)
@@ -32,6 +32,7 @@
 #include <QByteArray>
 #include <QColor>
 #include <QJsonObject>
+#include <QLocale>
 #include <QString>
 #include <QtPlugin>
 
@@ -42,6 +43,21 @@ class QWidget;
 
 namespace Pn
 {
+
+// The language the user chose for the user interface. Plugins load their
+// QTranslator with this, so they follow the same language as the application
+// (including Settings > Configure Language, which sets LANGUAGE). Matches
+// getLocale() in src/main.cpp.
+inline QLocale uiLocale()
+{
+#ifndef Q_OS_LINUX
+    const QStringList languages = qEnvironmentVariable("LANGUAGE").split(u':', Qt::SkipEmptyParts);
+    if (!languages.isEmpty()) {
+        return QLocale(languages.first());
+    }
+#endif
+    return QLocale::system();
+}
 
 // Bumped whenever an interface below changes incompatibly. Plugins whose
 // metadata names another version are not loaded.

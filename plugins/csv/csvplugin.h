@@ -7,6 +7,7 @@
 #include <memory>
 
 class QAction;
+class QTranslator;
 
 class CsvPlugin : public QObject, public Pn::Plugin
 {
@@ -33,6 +34,7 @@ private:
 
     Pn::Host *m_host = nullptr;
     std::unique_ptr<KXMLGUIClient> m_gui;
+    std::unique_ptr<QTranslator> m_translator;
     QList<QAction *> m_editActions;   // need a writable document
     QList<QAction *> m_viewActions;   // need any document
 };

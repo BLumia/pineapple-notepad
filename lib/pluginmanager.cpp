@@ -17,6 +17,24 @@ Q_LOGGING_CATEGORY(lcPlugins, "pnotepad.plugins")
 
 using namespace Qt::StringLiterals;
 
+namespace {
+// Metadata value in the user's language: "Key[sv_SE]", then "Key[sv]", then
+// "Key" (the KDE plugin metadata convention).
+QString localizedValue(const QJsonObject &data, const QString &key, const QString &fallback = QString())
+{
+    for (QString lang : Pn::uiLocale().uiLanguages()) {
+        lang.replace(u'-', u'_');
+        for (const QString &candidate : { lang, lang.section(u'_', 0, 0) }) {
+            const QJsonValue v = data.value(key + u'[' + candidate + u']');
+            if (v.isString() && !v.toString().isEmpty()) {
+                return v.toString();
+            }
+        }
+    }
+    return data.value(key).toString(fallback);
+}
+}
+
 PluginManager::PluginManager(QObject *parent)
     : QObject(parent)
 {
@@ -87,8 +105,8 @@ void PluginManager::loadPlugins(const QStringList &enabledIds, const QStringList
 
             PluginInfo info;
             info.id = data.value(u"Id"_s).toString();
-            info.name = data.value(u"Name"_s).toString(info.id);
-            info.description = data.value(u"Description"_s).toString();
+            info.name = localizedValue(data, u"Name"_s, info.id);
+            info.description = localizedValue(data, u"Description"_s);
             info.version = data.value(u"Version"_s).toString();
             info.apiVersion = data.value(u"ApiVersion"_s).toInt();
             info.enabledByDefault = data.value(u"EnabledByDefault"_s).toBool(true);

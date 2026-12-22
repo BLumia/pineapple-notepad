@@ -274,3 +274,21 @@ add_test(NAME plugin_manager_test COMMAND plugin_manager_test)
 set_tests_properties(plugin_manager_test PROPERTIES
     ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
 )
+
+add_executable(plugin_translation_test)
+target_sources(plugin_translation_test PRIVATE
+    plugin_translation_test.cpp
+)
+target_link_libraries(plugin_translation_test PRIVATE
+    pineapple-notepad-lib
+    Qt6::Test
+    Qt6::Widgets
+)
+target_compile_definitions(plugin_translation_test PRIVATE
+    PN_PLUGIN_BUILD_DIR="${PN_PLUGIN_BUILD_DIR}"
+)
+add_dependencies(plugin_translation_test pn-csv)
+add_test(NAME plugin_translation_test COMMAND plugin_translation_test)
+set_tests_properties(plugin_translation_test PROPERTIES
+    ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+)

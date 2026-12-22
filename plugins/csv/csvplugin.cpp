@@ -7,8 +7,10 @@
 #include <KXMLGUIClient>
 
 #include <QAction>
+#include <QCoreApplication>
 #include <QIcon>
 #include <QJsonArray>
+#include <QTranslator>
 
 using namespace Qt::StringLiterals;
 
@@ -62,6 +64,14 @@ Pn::LexerRegistration CsvPlugin::lexer()
 bool CsvPlugin::initialize(Pn::Host *host)
 {
     m_host = host;
+
+    // Before any tr() call below.
+    auto translator = std::make_unique<QTranslator>();
+    if (translator->load(Pn::uiLocale(), u"pn-csv"_s, u"_"_s, u":/pn-csv/i18n"_s)) {
+        QCoreApplication::installTranslator(translator.get());
+        m_translator = std::move(translator);
+    }
+
     host->registerLexer(lexer());
     host->registerLanguages(languages());
 
@@ -118,6 +128,10 @@ void CsvPlugin::shutdown()
     m_editActions.clear();
     m_viewActions.clear();
     m_gui.reset();
+    if (m_translator) {
+        QCoreApplication::removeTranslator(m_translator.get());
+        m_translator.reset();
+    }
     m_host = nullptr;
 }
 

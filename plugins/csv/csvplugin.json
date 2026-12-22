@@ -1,7 +1,9 @@
 {
     "Id": "csv",
     "Name": "CSV Tools",
+    "Name[sv]": "CSV-verktyg",
     "Description": "Rainbow column colours for CSV/TSV files, sort by column and column selection.",
+    "Description[sv]": "Regnbågsfärgade kolumner för CSV/TSV-filer, sortering efter kolumn och kolumnmarkering.",
     "Version": "1.0",
     "ApiVersion": 1,
     "EnabledByDefault": true

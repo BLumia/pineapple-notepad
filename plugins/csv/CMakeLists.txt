@@ -16,6 +16,17 @@ SOURCES
 LINK
     pn-csv-core
 )
+# Qt Linguist translations, embedded under :/pn-csv/i18n. Update the .ts
+# files with: cmake --build <builddir> --target pn-csv_lupdate
+qt_add_translations(pn-csv
+    SOURCE_TARGETS pn-csv
+    TS_FILES translations/pn-csv_sv.ts
+    RESOURCE_PREFIX "/pn-csv/i18n"
+    LUPDATE_TARGET pn-csv_lupdate
+    LRELEASE_TARGET pn-csv_lrelease
+    LUPDATE_OPTIONS -no-ui-lines -locations none
+)
+
 qt_add_resources(pn-csv csvplugin_ui
     PREFIX "/pineapple-notepad-csv"
     FILES csvpluginui.rc
