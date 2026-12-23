@@ -21,3 +21,67 @@ jobs:
         bundle: net.blumia.pineapple-notepad.yml
         manifest-path: net.blumia.pineapple-notepad.yml
         upload-artifact: true
+
+  build-conda-deb:
+    name: Build ${{ matrix.os_label }} deb
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      QT_VERSION: '6.12.1'
+      KF6_VERSION: '6.33.0'
+      KF6_RELEASE_TAG: 'kf6.33.0'
+      CONDA_FORGE_CHANNEL: https://conda.anaconda.org/conda-forge
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-64
+            os_label: linux-amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux-aarch64
+            os_label: linux-arm64
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Cache offline dependency archives
+      uses: actions/cache@v6
+      with:
+        path: offline
+        key: offline-deps-${{ hashFiles('dependencies.json') }}
+
+    - name: Set up Miniforge
+      uses: conda-incubator/setup-miniconda@v4
+      with:
+        miniforge-version: latest
+        python-version: '3.11'
+        channels: conda-forge
+        channel-priority: strict
+        conda-remove-defaults: true
+        activate-environment: base
+        auto-activate: true
+
+    - name: Download kf6redist
+      run: |
+        mkdir -p build_dependencies/kf6redist
+        curl -fL --retry 3 \
+          -o kf6redist.zip \
+          "https://github.com/BLumia/kf6redist/releases/download/${KF6_RELEASE_TAG}/${{ matrix.platform }}-qt${QT_VERSION}.zip"
+        unzip -q -o kf6redist.zip -d build_dependencies/kf6redist
+        rm -f kf6redist.zip
+        echo "KF6REDIST_DIR=$PWD/build_dependencies/kf6redist" >> "$GITHUB_ENV"
+
+    - name: Build deb
+      run: bash ./.github/scripts/build-linux.sh
+
+    - name: Upload deb
+      uses: actions/upload-artifact@v6
+      with:
+        name: "${{ matrix.os_label }}-qt${{ env.QT_VERSION }}-pnotepad-deb"
+        path: deb/*.deb
+        if-no-files-found: error
