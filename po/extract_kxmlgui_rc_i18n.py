@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-LANGUAGES = ["zh_CN"]
+LANGUAGES = ["sv", "zh_CN"]
 
 
 @dataclass(frozen=True)
