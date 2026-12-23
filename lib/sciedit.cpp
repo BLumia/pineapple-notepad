@@ -2,6 +2,8 @@
 #include "ScintillaEdit.h"
 #include "editorpopupconfig.h"
 #include "languageconfigstore.h"
+#include "lexerregistry.h"
+#include "plugineditor.h"
 #include "spellcheckcontroller.h"
 #include "textutil.h"
 #include "themeconfigstore.h"
@@ -36,6 +38,10 @@
 #include <random>
 
 Q_LOGGING_CATEGORY(lcSciEdit, "pnotepad.sciedit")
+
+// Alpha of the text-coloured current-line tint used over coloured style
+// backgrounds (see applyLexerStyles()), about 12%.
+static constexpr sptr_t kTranslucentCaretLineAlpha = 0x1F;
 
 static sptr_t toBgr(const QColor &color) {
     return (color.blue() << 16) | (color.green() << 8) | color.red();
@@ -635,6 +641,16 @@ SciEdit::SciEdit(QWidget * parent)
     setMarkerDefine(kErrorMarker, SC_MARK_SHORTARROW);
 }
 
+SciEdit::~SciEdit() = default;
+
+PluginEditor *SciEdit::pluginEditor()
+{
+    if (!m_pluginEditor) {
+        m_pluginEditor = std::make_unique<PluginEditor>(this);
+    }
+    return m_pluginEditor.get();
+}
+
 void SciEdit::dragEnterEvent(QDragEnterEvent *event)
 {
     if (event && event->mimeData() && event->mimeData()->hasUrls()) {
@@ -812,6 +828,11 @@ void SciEdit::addSpellCheckMenuSection(QMenu *menu, const QString &word, sptr_t 
 
 void SciEdit::keyPressEvent(QKeyEvent *event)
 {
+    if (event && event->matches(QKeySequence::Copy)) {
+        copyVisible();
+        event->accept();
+        return;
+    }
     if (multipleSelection() && m_columnSel2MultiEdit && event) {
         const int key = event->key();
         const int selMode = selectionMode();
@@ -846,6 +867,80 @@ void SciEdit::keyPressEvent(QKeyEvent *event)
         }
     }
     ScintillaEdit::keyPressEvent(event);
+}
+
+QByteArray SciEdit::visibleSelectionText(bool *hasHidden)
+{
+    bool skipped = false;
+
+    // Style visibility, looked up once per style.
+    std::array<signed char, 256> visible;
+    visible.fill(-1);
+    auto isVisible = [&](unsigned char style) {
+        if (visible[style] < 0) {
+            visible[style] = styleVisible(style) ? 1 : 0;
+        }
+        return visible[style] == 1;
+    };
+
+    struct Range { sptr_t start; sptr_t end; };
+    QList<Range> ranges;
+    for (sptr_t i = 0; i < selections(); ++i) {
+        const sptr_t start = selectionNStart(i);
+        const sptr_t end = selectionNEnd(i);
+        ranges.append({ qMin(start, end), qMax(start, end) });
+    }
+    std::sort(ranges.begin(), ranges.end(), [](const Range &a, const Range &b) { return a.start < b.start; });
+
+    QList<QByteArray> pieces;
+    for (const Range &r : std::as_const(ranges)) {
+        QByteArray piece;
+        if (r.end > r.start) {
+            // Text and style bytes interleaved, plus two terminating NULs.
+            QByteArray styled(2 * (r.end - r.start) + 2, '\0');
+            Sci_TextRangeFull tr { { r.start, r.end }, styled.data() };
+            send(SCI_GETSTYLEDTEXTFULL, 0, reinterpret_cast<sptr_t>(&tr));
+            piece.reserve(r.end - r.start);
+            for (sptr_t k = 0; k < r.end - r.start; ++k) {
+                const char ch = styled.at(2 * k);
+                const unsigned char style = static_cast<unsigned char>(styled.at(2 * k + 1));
+                if (isVisible(style)) {
+                    piece.append(ch);
+                } else {
+                    skipped = true;
+                }
+            }
+        }
+        pieces.append(piece);
+    }
+
+    if (hasHidden) {
+        *hasHidden = skipped;
+    }
+
+    // Join like Scintilla's copy: rectangular selections one line each,
+    // other multiple selections with the copy separator.
+    const bool rectangular = selectionMode() == SC_SEL_RECTANGLE || selectionMode() == SC_SEL_THIN;
+    if (rectangular && pieces.size() > 1) {
+        const QByteArray eol = eolString();
+        QByteArray text;
+        for (const QByteArray &piece : std::as_const(pieces)) {
+            text += piece + eol;
+        }
+        return text;
+    }
+    return pieces.join(copySeparator());
+}
+
+void SciEdit::copyVisible()
+{
+    bool hasHidden = false;
+    const QByteArray text = visibleSelectionText(&hasHidden);
+    if (!hasHidden) {
+        copy(); // keeps Scintilla's own clipboard formats (e.g. rectangular)
+        return;
+    }
+    copyText(text.size(), text.constData());
 }
 
 void SciEdit::mouseMoveEvent(QMouseEvent *event)
@@ -1110,6 +1205,9 @@ void SciEdit::applyTheme()
 
     setElementColour(SC_ELEMENT_CARET_LINE_BACK, toBgr(caretLineBg) | 0xFF000000);
     setCaretLineFrame(0);
+    // Opaque; applyLexerStyles() makes it translucent for lexers that colour
+    // style backgrounds.
+    setCaretLineLayer(SC_LAYER_BASE);
 
     updateLineNumberMarginWidth();
     applyLexerStyles();
@@ -1846,6 +1944,34 @@ void SciEdit::applyLexerStyles()
 
     if (lexerLanguage() == QByteArrayLiteral("ksyntaxhighlighting")) {
         applyKshExtendedStyles(baseThemeId, roleColor);
+    } else if (const auto background = LexerRegistry::styleBackground(QString::fromUtf8(lexerLanguage()))) {
+        // Plugin lexers may tint style backgrounds.
+        const QColor bg = roleColor(QStringLiteral("editor.BackgroundColor"));
+        for (int styleId = 0; styleId <= STYLE_MAX; ++styleId) {
+            if (styleId >= STYLE_DEFAULT && styleId <= STYLE_LASTPREDEFINED) {
+                continue;
+            }
+            const QColor color = background(styleId, bg);
+            if (color.isValid()) {
+                styleSetBack(styleId, toBgr(color));
+            }
+        }
+        // An opaque current-line highlight would hide those backgrounds on the
+        // caret line. Draw a faint layer of the text colour under the text
+        // instead: it darkens (light themes) or lightens (dark themes) the
+        // line while every column keeps its own hue. The theme's current-line
+        // colour is close to the background and would bleach the colours.
+        const QColor textColor = roleColor(QStringLiteral("Normal"));
+        setCaretLineLayer(SC_LAYER_UNDER_TEXT);
+        setElementColour(SC_ELEMENT_CARET_LINE_BACK, toBgr(textColor) | (kTranslucentCaretLineAlpha << 24));
+    }
+
+    // Plugin lexers may hide styles (applyTheme()'s styleClearAll() made
+    // every style visible again).
+    for (int styleId : LexerRegistry::hiddenStyles(QString::fromUtf8(lexerLanguage()))) {
+        if (styleId >= 0 && styleId <= STYLE_MAX) {
+            styleSetVisible(styleId, false);
+        }
     }
 }
 

@@ -19,6 +19,12 @@ namespace {
 // Bumped by reloadUserLanguages(); all generation-aware caches rebuild lazily.
 int s_generation = 0;
 
+QJsonObject &pluginLanguages()
+{
+    static QJsonObject languages;
+    return languages;
+}
+
 KSyntaxHighlighting::Theme::TextStyle textStyleFromString(const QString &name)
 {
     static const auto metaEnum =
@@ -158,6 +164,14 @@ LanguageConfig loadParsedLanguageConfig()
     const QJsonObject languagesRoot = LanguageConfigStore::languagesObject();
     for (auto itLang = languagesRoot.begin(); itLang != languagesRoot.end(); ++itLang) {
         if (!itLang.value().isObject()) {
+            continue;
+        }
+        parseLanguageObject(itLang.key(), itLang.value().toObject(), false, config);
+    }
+
+    const QJsonObject &pluginRoot = pluginLanguages();
+    for (auto itLang = pluginRoot.begin(); itLang != pluginRoot.end(); ++itLang) {
+        if (!itLang.value().isObject() || languagesRoot.contains(itLang.key())) {
             continue;
         }
         parseLanguageObject(itLang.key(), itLang.value().toObject(), false, config);
@@ -352,6 +366,15 @@ void reloadUserLanguages()
     ++s_generation;
 }
 
+void registerPluginLanguages(const QJsonObject &languages)
+{
+    QJsonObject &all = pluginLanguages();
+    for (auto it = languages.begin(); it != languages.end(); ++it) {
+        all.insert(it.key(), it.value());
+    }
+    ++s_generation;
+}
+
 QStringList userIds()
 {
     QStringList ids;
@@ -448,7 +471,11 @@ QList<LanguageMenuEntry> defaultMenuEntries()
     // "lexilla:<catalogId>", or "ksh:<definitionName>" (for languages that need
     // no catalog entry, e.g. KSH definitions referenced directly). If the field
     // is absent or yields no valid entries, the default menu is empty.
-    const QJsonArray menuArr = rootObject().value(u"defaultLanguageMenu"_s).toArray();
+    QJsonArray menuArr = rootObject().value(u"defaultLanguageMenu"_s).toArray();
+    const QJsonObject &pluginRoot = pluginLanguages();
+    for (auto it = pluginRoot.constBegin(); it != pluginRoot.constEnd(); ++it) {
+        menuArr.append(it.key());
+    }
     QSet<QString> seen;
     seen.reserve(menuArr.size());
     for (const QJsonValue &v : menuArr) {

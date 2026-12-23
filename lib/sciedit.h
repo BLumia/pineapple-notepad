@@ -11,6 +11,7 @@
 #include <array>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 
 class QDragEnterEvent;
@@ -22,12 +23,19 @@ class QMenu;
 class QUrl;
 class QTimer;
 class SpellCheckController;
+class PluginEditor;
 
 class SciEdit : public ScintillaEdit
 {
     Q_OBJECT
 public:
     explicit SciEdit(QWidget * parent = nullptr);
+    ~SciEdit() override;
+
+    // Language id of the document, empty for plain text.
+    QString languageId() const { return m_languageId; }
+    // The plugin API view of this editor (see plugin-sdk).
+    PluginEditor *pluginEditor();
 
     // Indicator indices of the built-in decorations that are also needed by
     // helpers outside this class (SpellCheckController, tests).
@@ -81,6 +89,15 @@ public:
     // wrap, which is only known then. With word wrap on, the lines are laid
     // out while painting, so the top line is verified again after painting.
     void restoreViewPosition(const ViewPosition &pos);
+
+    // Copy the selection to the clipboard, leaving out text drawn in an
+    // invisible style (e.g. hidden CSV columns), so the clipboard gets what
+    // is shown. Without hidden text in the selection this is Scintilla's
+    // regular copy.
+    void copyVisible();
+    // The selected text as copyVisible() would copy it; hasHidden tells
+    // whether any hidden text was left out.
+    QByteArray visibleSelectionText(bool *hasHidden = nullptr);
 
     void setThemeId(const QString &themeId);
     void sendColor(unsigned int iMessage, uptr_t wParam, const QColor &col) const;
@@ -335,4 +352,5 @@ private:
     // styles participate in spell checking.
     std::array<bool, 256> m_styleNeedsSpellCheck{};
     SpellCheckController *m_spellCheckController = nullptr;
+    std::unique_ptr<PluginEditor> m_pluginEditor;
 };

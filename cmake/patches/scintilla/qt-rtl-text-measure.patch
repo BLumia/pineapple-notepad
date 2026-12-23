@@ -1,0 +1,83 @@
+--- a/qt/ScintillaEditBase/PlatQt.cpp
++++ b/qt/ScintillaEditBase/PlatQt.cpp
+@@ -654,6 +654,56 @@
+ 	GetPainter()->restore();
+ }
+ 
++// Scintilla needs x positions that grow from left to right through the text,
++// but QTextLine::cursorToX() gives visual positions, which run backwards inside
++// right-to-left text (Arabic, Hebrew). A run starting with such text then
++// measures as almost zero wide and the following text is drawn over it.
++// MeasuringLayout lays out such text inside a left-to-right override (U+202D
++// ... U+202C), so every character gets an increasing position and its real
++// shaped advance, and the total matches the width drawText() uses. Text
++// without right-to-left characters is laid out unchanged.
++namespace {
++
++bool HasRightToLeft(const QString &su)
++{
++	for (const QChar ch : su) {
++		switch (ch.direction()) {
++		case QChar::DirR:
++		case QChar::DirAL:
++		case QChar::DirRLE:
++		case QChar::DirRLO:
++		case QChar::DirRLI:
++			return true;
++		default:
++			break;
++		}
++	}
++	return false;
++}
++
++class MeasuringLayout {
++	QTextLayout layout;
++	QTextLine line;
++	int offset;
++public:
++	MeasuringLayout(const QString &su, const QFont &font, QPaintDevice *device) :
++		layout(HasRightToLeft(su) ? QChar(0x202D) + su + QChar(0x202C) : su, font, device),
++		offset(HasRightToLeft(su) ? 1 : 0) {
++		QTextOption textOption = layout.textOption();
++		textOption.setTextDirection(Qt::LeftToRight);
++		layout.setTextOption(textOption);
++		layout.beginLayout();
++		line = layout.createLine();
++		layout.endLayout();
++	}
++	// x position after the first codeUnits UTF-16 code units of su.
++	qreal cursorToX(int codeUnits) const {
++		return line.cursorToX(codeUnits + offset) - (offset ? line.cursorToX(offset) : 0.0);
++	}
++};
++
++}
++
+ void SurfaceImpl::MeasureWidths(const Font *font,
+ 				std::string_view text,
+                                 XYPOSITION *positions)
+@@ -662,10 +712,7 @@
+ 		return;
+ 	SetCodec(font);
+ 	QString su = UnicodeFromText(codec, text);
+-	QTextLayout tlay(su, *FontPointer(font), GetPaintDevice());
+-	tlay.beginLayout();
+-	QTextLine tl = tlay.createLine();
+-	tlay.endLayout();
++	const MeasuringLayout tl(su, *FontPointer(font), GetPaintDevice());
+ 	if (mode.codePage == SC_CP_UTF8) {
+ 		int fit = su.size();
+ 		int ui=0;
+@@ -766,10 +813,7 @@
+ 	if (!font)
+ 		return;
+ 	QString su = QString::fromUtf8(text.data(), static_cast<int>(text.length()));
+-	QTextLayout tlay(su, *FontPointer(font), GetPaintDevice());
+-	tlay.beginLayout();
+-	QTextLine tl = tlay.createLine();
+-	tlay.endLayout();
++	const MeasuringLayout tl(su, *FontPointer(font), GetPaintDevice());
+ 	int fit = su.size();
+ 	int ui=0;
+ 	size_t i=0;

@@ -26,7 +26,10 @@ PRIVATE
     indentguesser.cpp indentguesser.h
     languageconfigstore.cpp languageconfigstore.h
     kshlexer.cpp kshlexer.h
+    lexerregistry.cpp lexerregistry.h
     loglexer.cpp loglexer.h
+    plugineditor.cpp plugineditor.h
+    pluginmanager.cpp pluginmanager.h
     searchresultlexer.cpp searchresultlexer.h
     sciedit.cpp sciedit.h
     spellcheckcontroller.cpp spellcheckcontroller.h
@@ -54,4 +57,10 @@ PUBLIC
     Scintilla::Scintilla
     Lexilla::Lexilla
     monocypher
+    PineappleNotepad::PluginSdk
+)
+
+target_compile_definitions(pineapple-notepad-lib
+PRIVATE
+    PN_PLUGIN_RELATIVE_DIR="${PN_PLUGIN_RELATIVE_DIR}"
 )
