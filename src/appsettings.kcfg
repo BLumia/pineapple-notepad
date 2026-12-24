@@ -148,6 +148,9 @@
     <entry name="smartHighlightWholeWord" type="Bool" key="smart-highlight-whole-word">
       <default>true</default>
     </entry>
+    <entry name="smartHighlightAnotherView" type="Bool" key="smart-highlight-another-view">
+      <default>false</default>
+    </entry>
     <entry name="findResultHighlightEnabled" type="Bool" key="find-result-highlight-enabled">
       <default>true</default>
     </entry>

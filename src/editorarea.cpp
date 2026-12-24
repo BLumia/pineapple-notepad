@@ -93,6 +93,68 @@ void EditorArea::connectTabWidget(TabWidget *tab)
 void EditorArea::emitCurrentEditorChanged()
 {
     emit currentEditorChanged(currentEditor());
+    // Which editors are the active and the other view may have changed.
+    reconcileSmartHighlight();
+}
+
+void EditorArea::setSmartHighlightOtherView(bool enabled)
+{
+    if (m_smartHighlightOtherView == enabled) {
+        return;
+    }
+    m_smartHighlightOtherView = enabled;
+
+    if (enabled) {
+        reconcileSmartHighlight();
+        return;
+    }
+
+    // Off again: the other view goes back to marking its own selection. Take
+    // out of it what was marked on behalf of the active view.
+    if (m_smartHighlightMirrorTarget) {
+        SciEdit *active = currentEditor();
+        m_smartHighlightMirrorTarget->clearSmartHighlight();
+        // With the same document in both views, the marks of the active view
+        // went with them.
+        if (active && active != m_smartHighlightMirrorTarget) {
+            active->highlightOccurrences(active->smartHighlightWord());
+        }
+        m_smartHighlightMirrorTarget = nullptr;
+    }
+}
+
+void EditorArea::reconcileSmartHighlight()
+{
+    if (!m_smartHighlightOtherView || m_tabGroups.size() < 2) {
+        return;
+    }
+    SciEdit *active = currentEditor();
+    SciEdit *other = currentEditorInGroup(1 - m_activeGroup);
+    if (!active || !other) {
+        return;
+    }
+
+    // An editor that was the other view before (its tab got switched away)
+    // has to be cleaned up here: its marks would still show when it is
+    // shown again.
+    if (m_smartHighlightMirrorTarget && m_smartHighlightMirrorTarget != other
+            && m_smartHighlightMirrorTarget != active) {
+        m_smartHighlightMirrorTarget->clearSmartHighlight();
+    }
+    m_smartHighlightMirrorTarget = other;
+
+    // What the active view selects is marked in both views. The other view's
+    // own selection is not marked while that view is not the active one, so
+    // whatever it marked for itself goes first. The marks belong to the
+    // document: clearing the other view clears the active one as well when
+    // both show the same document. Clear first, then mark both.
+    other->clearSmartHighlight();
+
+    const QByteArray &word = active->smartHighlightWord();
+    if (!word.isEmpty()) {
+        other->highlightOccurrences(word);
+        active->highlightOccurrences(word);
+    }
 }
 
 int EditorArea::activeTabGroup() const
@@ -414,6 +476,13 @@ void EditorArea::addEditorToGroup(int group, int docId, SciEdit *editor, bool ac
 
     tabGroup->addEditor(docId, editor, activate, placement);
     editor->installEventFilter(this);
+    // Whichever view updated its smart highlighting, both views end up
+    // showing what the active one selects.
+    connect(editor, &SciEdit::smartHighlightChanged, this, [this, editor](const QByteArray &) {
+        if (editor == currentEditor() || editor == currentEditorInGroup(1 - m_activeGroup)) {
+            reconcileSmartHighlight();
+        }
+    });
     emit editorAdded(docId, editor, m_tabGroups.indexOf(tabGroup));
 }
 

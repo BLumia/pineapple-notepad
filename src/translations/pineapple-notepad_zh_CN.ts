@@ -256,7 +256,7 @@ This will remove all custom colors saved for this theme.</source>
     </message>
     <message>
         <source>The document has unsaved changes. Please save before monitoring.</source>
-        <translation type="unfinished"></translation>
+        <translation>此文档有未保存的修改，请保存后再开启监视。</translation>
     </message>
     <message>
         <source>The file must exist on disk to be monitored.</source>
@@ -949,6 +949,10 @@ If you&apos;ve applied a custom font and want to reset the font by unchecking, y
         <source>Style All Occurrences of Token</source>
         <translation>标记选中词的所有出现</translation>
     </message>
+    <message>
+        <source>Highlight another view</source>
+        <translation>高亮延伸至另一视图</translation>
+    </message>
 </context>
 <context>
     <name>IndentationSettings</name>
@@ -1212,7 +1216,7 @@ If you&apos;ve applied a custom font and want to reset the font by unchecking, y
     </message>
     <message>
         <source>Pin or unpin from Language Menu</source>
-        <translation type="unfinished"></translation>
+        <translation>从语言菜单中固定或取消固定</translation>
     </message>
     <message>
         <source>Unpin</source>

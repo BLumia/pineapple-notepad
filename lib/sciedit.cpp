@@ -4184,9 +4184,24 @@ void SciEdit::highlightSelectedWord()
 
     setIndicatorCurrent(kSmartHighlightIndicator);
     indicatorClearRange(0, length());
+    m_smartHighlightWord.clear();
 
-    if (!m_smartHighlightEnabled || selectionEmpty()) {
-        return;
+    if (m_smartHighlightEnabled) {
+        m_smartHighlightWord = selectedTextForHighlight();
+    }
+    if (!m_smartHighlightWord.isEmpty()) {
+        highlightOccurrences(m_smartHighlightWord);
+    }
+
+    emit smartHighlightChanged(m_smartHighlightWord);
+}
+
+// The selected text when the smart highlighting applies to the selection,
+// otherwise empty.
+QByteArray SciEdit::selectedTextForHighlight()
+{
+    if (selectionEmpty()) {
+        return {};
     }
 
     const sptr_t curPos = currentPos();
@@ -4194,7 +4209,7 @@ void SciEdit::highlightSelectedWord()
     const sptr_t selEnd = selectionEnd();
 
     if (selStart == selEnd) {
-        return;
+        return {};
     }
 
     if (m_smartHighlightWholeWord) {
@@ -4202,23 +4217,36 @@ void SciEdit::highlightSelectedWord()
         const sptr_t wordEnd = wordEndPosition(wordStart, true);
 
         if (wordStart == wordEnd || wordStart != selStart || wordEnd != selEnd) {
-            return;
+            return {};
         }
     } else {
         const sptr_t line = lineFromPosition(curPos);
         const sptr_t lineLen = lineLength(line);
         const sptr_t textLen = selEnd - selStart;
         if (textLen > lineLen) {
-            return;
+            return {};
         }
     }
 
-    const QByteArray selText = get_text_range(selStart, selEnd);
-    if (selText.isEmpty()) {
+    return get_text_range(selStart, selEnd);
+}
+
+const QByteArray &SciEdit::smartHighlightWord() const
+{
+    return m_smartHighlightWord;
+}
+
+void SciEdit::highlightOccurrences(const QByteArray &text)
+{
+    if (text.isEmpty()) {
         return;
     }
 
     static constexpr int kMaxHighlightLines = 400;
+
+    // The indicator to fill has to be chosen again: other highlighting
+    // (spell checking, find results) switches it as well.
+    setIndicatorCurrent(kSmartHighlightIndicator);
 
     const sptr_t firstLine = firstVisibleLine();
     const sptr_t visibleLineCount = linesOnScreen();
@@ -4239,7 +4267,7 @@ void SciEdit::highlightSelectedWord()
         Sci_TextToFind ttf;
         ttf.chrg.cpMin = lineStart;
         ttf.chrg.cpMax = lineEnd;
-        ttf.lpstrText = selText.constData();
+        ttf.lpstrText = text.constData();
         ttf.chrgText.cpMin = -1;
         ttf.chrgText.cpMax = -1;
 
@@ -4273,6 +4301,7 @@ void SciEdit::setSmartHighlightEnabled(bool enabled)
 {
     m_smartHighlightEnabled = enabled;
     if (!enabled) {
+        m_smartHighlightWord.clear();
         clearSmartHighlight();
     }
 }

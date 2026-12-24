@@ -191,6 +191,18 @@ public:
     bool smartHighlightMatchCase() const;
     void setSmartHighlightWholeWord(bool wholeWord);
     bool smartHighlightWholeWord() const;
+
+    // The text the smart highlighting of this editor marks at the moment,
+    // or empty for none.
+    const QByteArray &smartHighlightWord() const;
+    // Marks the occurrences of the given text in the visible lines of this
+    // editor, like the smart highlighting of a selection does. Nothing is
+    // cleared here: the marks belong to the document, so a document shown
+    // in two views gets them applied per view.
+    void highlightOccurrences(const QByteArray &text);
+    // Removes the smart highlighting marks from the document of this editor.
+    // The marks are shared by all views of the document.
+    void clearSmartHighlight();
     void setFindResultHighlightEnabled(bool enabled);
     bool findResultHighlightEnabled() const;
     void highlightFindResults(const QByteArray &text, int flags);
@@ -257,6 +269,9 @@ signals:
     void textChanged();
     void filesDropped(const QStringList &paths);
     void bookmarkMarginContextMenuRequested(const QPoint &globalPos);
+    // The smart highlighting of this editor was updated; word is what it
+    // marks now (empty for none).
+    void smartHighlightChanged(const QByteArray &word);
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -284,7 +299,7 @@ private:
     void scheduleUrlScanIfTriggered();
     void finishViewPositionRestore();
     void highlightSelectedWord();
-    void clearSmartHighlight();
+    QByteArray selectedTextForHighlight();
     void highlightBraceMatch();
     void highlightTagMatch();
     void clearTagMatchHighlight();
@@ -316,6 +331,7 @@ private:
     bool m_smartHighlightEnabled = true;
     bool m_smartHighlightMatchCase = true;
     bool m_smartHighlightWholeWord = true;
+    QByteArray m_smartHighlightWord;
     bool m_findResultHighlightEnabled = true;
     bool m_findResultHighlightActive = false;
     bool m_tagMatchHighlightEnabled = true;

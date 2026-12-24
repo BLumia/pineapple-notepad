@@ -70,6 +70,8 @@ private slots:
     void splitLayoutRotation();
     void collapseWhenPrimarySideEmpties();
     void tabDraggedOutSignal();
+    void smartHighlightOtherView();
+    void smartHighlightOtherViewOnSharedDocument();
 };
 
 void EditorAreaTest::initTestCase()
@@ -507,6 +509,111 @@ void EditorAreaTest::tabDraggedOutSignal()
     QTest::mouseRelease(bar1, Qt::RightButton, {}, QPoint(bar1->width() + 20, bar1->height() / 2));
     QTest::qWait(50);
     QCOMPARE(spy.size(), 0);
+}
+
+void EditorAreaTest::smartHighlightOtherView()
+{
+    const int docA = addDocumentToGroup(0);
+    m_area->ensureSubView();
+    const int docB = addDocumentToGroup(1);
+    m_area->setActiveTabGroup(0);
+    SciEdit *a = m_area->editorInGroup(0, docA);
+    SciEdit *b = m_area->editorInGroup(1, docB);
+    QVERIFY(a);
+    QVERIFY(b);
+    a->setText("alpha beta alpha");
+    b->setText("alpha gamma alpha");
+
+    // Scintilla reports selection changes a little later, through the event
+    // loop: let them (and the highlighting that follows) happen.
+    const auto settle = []() {
+        for (int i = 0; i < 3; ++i) {
+            QCoreApplication::processEvents();
+        }
+    };
+    // The smart highlighting indicator (kSmartHighlightIndicator in
+    // sciedit.cpp). The positions checked are the second "alpha" of each text.
+    constexpr sptr_t kIndicator = 21;
+    constexpr sptr_t kSecondInA = 11;
+    constexpr sptr_t kSecondInB = 12;
+    const auto marked = [kIndicator](SciEdit *editor, sptr_t pos) {
+        return editor->indicatorValueAt(kIndicator, pos) != 0;
+    };
+    settle();
+
+    // The active view selects a word
+    a->setSel(0, 5);
+    settle();
+    QVERIFY(marked(a, kSecondInA));
+
+    // Off by default: every view marks only its own selection
+    QVERIFY(!marked(b, kSecondInB));
+
+    // On: the other view marks what the active view selects as well
+    m_area->setSmartHighlightOtherView(true);
+    QVERIFY(marked(b, kSecondInB));
+    QVERIFY(!marked(b, 6)); // "gamma" is not marked
+    QVERIFY(marked(a, kSecondInA));
+
+    // Nothing selected in the active view: nothing is marked in either
+    a->setSel(0, 0);
+    settle();
+    QVERIFY(!marked(a, kSecondInA));
+    QVERIFY(!marked(b, kSecondInB));
+
+    a->setSel(0, 5);
+    settle();
+    QVERIFY(marked(b, kSecondInB));
+
+    // Off again: nothing of it is left in the other view
+    m_area->setSmartHighlightOtherView(false);
+    QVERIFY(!marked(b, kSecondInB));
+    QVERIFY(marked(a, kSecondInA));
+}
+
+void EditorAreaTest::smartHighlightOtherViewOnSharedDocument()
+{
+    // Both views show the same document: they share one set of marks, so
+    // clearing one view clears the other as well.
+    const int doc = addDocumentToGroup(0);
+    m_area->ensureSubView();
+    m_area->addEditorToGroup(1, doc, createEditorForDoc(doc));
+    m_area->setActiveTabGroup(0);
+    SciEdit *a = m_area->editorInGroup(0, doc);
+    SciEdit *b = m_area->editorInGroup(1, doc);
+    QVERIFY(a);
+    QVERIFY(b);
+    a->setText("alpha beta alpha");
+    const auto settle = []() {
+        for (int i = 0; i < 3; ++i) {
+            QCoreApplication::processEvents();
+        }
+    };
+    const auto marked = [](SciEdit *editor, sptr_t pos) {
+        return editor->indicatorValueAt(21, pos) != 0; // the smart highlighting indicator
+    };
+    settle();
+
+    m_area->setSmartHighlightOtherView(true);
+    a->setSel(0, 5);
+    settle();
+    QVERIFY(marked(a, 11));
+    QVERIFY(marked(b, 11));
+
+    // The other view updates itself (its selection changes, as when it is
+    // clicked into or scrolled): what the active view selects stays marked
+    // in both views, and the other view's own selection is not marked.
+    b->setSel(6, 10); // "beta"
+    settle();
+    QVERIFY(marked(a, 11));
+    QVERIFY(marked(b, 11));
+    QVERIFY(!marked(b, 6));
+
+    // Nothing selected in the active view: nothing is marked anywhere
+    a->setSel(0, 0);
+    settle();
+    QVERIFY(!marked(a, 11));
+    QVERIFY(!marked(b, 11));
 }
 
 QTEST_MAIN(EditorAreaTest)

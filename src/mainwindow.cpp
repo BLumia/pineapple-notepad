@@ -133,6 +133,7 @@ MainWindow::MainWindow(DocumentManager *documentManager, QWidget *parent)
     m_findReplaceController->setDocumentManager(m_documentManager);
     m_findReplaceController->setEditorViewManager(m_viewManager);
     m_findReplaceController->setEnsureDockCallback([this]() { ensureSearchResultsDock(); });
+    m_viewManager->setSmartHighlightOtherView(AppSettings::smartHighlightAnotherView());
 
     // Set Statusbar
     QStatusBar *sb = statusBar();
@@ -4024,6 +4025,7 @@ void MainWindow::applySettingsToAllEditors()
     for (SciEdit *editor : allEditors) {
         applySettingsToEditor(editor);
     }
+    m_viewManager->setSmartHighlightOtherView(AppSettings::smartHighlightAnotherView());
 
     if (m_searchResultsDock) {
         m_searchResultsDock->applyEditorSettings();

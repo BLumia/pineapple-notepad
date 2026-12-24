@@ -2,6 +2,7 @@
 
 #include <QWidget>
 #include <QList>
+#include <QPointer>
 #include <QSplitter>
 #include <QVector>
 #include <QStringList>
@@ -121,6 +122,11 @@ public:
     // the view order can change).
     void rotateSplit(bool clockwise);
 
+    // Smart highlighting across views: with it on, what the active view
+    // selects is marked in the visible lines of the other view as well
+    // (instead of what the other view selects itself).
+    void setSmartHighlightOtherView(bool enabled);
+
     // Returns the group whose view (tab bar or editor area) contains or is
     // the given widget, or -1 if the widget is not part of this area.
     int groupForWidget(const QWidget *widget) const;
@@ -156,6 +162,7 @@ private:
     TabWidget *groupAt(int group) const;
     void connectTabWidget(TabWidget *tab);
     void emitCurrentEditorChanged();
+    void reconcileSmartHighlight();
     void wrapInSplitter();
     void unwrapSplitter();
     void collapseSplitIfSideEmpty();
@@ -168,4 +175,8 @@ private:
     QSplitter *m_splitter = nullptr;
     int m_activeGroup = 0;
     bool m_tabDragCursorActive = false;
+    bool m_smartHighlightOtherView = false;
+    // The editor of the other view that currently carries the marks of the
+    // active view's selection.
+    QPointer<SciEdit> m_smartHighlightMirrorTarget;
 };
