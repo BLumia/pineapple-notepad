@@ -153,6 +153,9 @@ package_deb() {
 
     strip_elf_files "$APP_DIR" "$STRIP"
 
+    echo "==> Patching embedded libxcb-cursor cursor paths"
+    patch_libxcb_cursor_paths "$APP_DIR" "$PYTHON"
+
     echo "==> Creating launcher wrapper"
     cat > "$APP_DIR/bin/pnotepad" <<'EOF'
 #!/bin/bash
@@ -215,6 +218,7 @@ activate_conda_env "$ENV_DIR"
 READELF="$(command -v "${CONDA_COMPILER_PREFIX}-readelf" || command -v readelf)"
 STRIP="$(command -v "${CONDA_COMPILER_PREFIX}-strip" || command -v strip)"
 PATCHELF="$ENV_DIR/bin/patchelf"
+PYTHON="$ENV_DIR/bin/python"
 
 build_app
 package_deb

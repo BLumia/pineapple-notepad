@@ -357,6 +357,69 @@ strip_elf_files() {
     done < <(find "$app_dir" -type f -print0)
 }
 
+# Rewrite the cursor theme search path embedded in libxcb-cursor.
+#
+# conda's libxcb-cursor is built with the conda environment prefix in its
+# default XCURSOR_PATH. conda rewrites that prefix when creating the build
+# environment, but the path does not exist once the runtime is staged into the
+# install prefix (and /usr/share/icons is missing from the list), so the
+# bundled library falls back to the core X11 font cursor. Replace the embedded
+# list with the standard user and system icon directories.
+# Arguments: app_dir python
+patch_libxcb_cursor_paths() {
+    local app_dir="$1"
+    local python="$2"
+
+    local f found=0
+    for f in "$app_dir"/lib/libxcb-cursor.so*; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        found=1
+        "$python" - "$f" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as stream:
+    data = stream.read()
+
+prefix = b"~/.local/share/icons:~/.icons:"
+candidates = (
+    b"~/.local/share/icons:~/.icons:/usr/local/share/icons:/usr/share/icons:/usr/share/pixmaps",
+    b"~/.local/share/icons:~/.icons:/usr/share/icons:/usr/share/pixmaps",
+    b"~/.icons:/usr/share/icons:/usr/share/pixmaps",
+)
+offset = 0
+replaced = 0
+while True:
+    start = data.find(prefix, offset)
+    if start < 0:
+        break
+    end = data.find(b"\0", start)
+    if end < 0:
+        sys.exit("unterminated cursor path string in " + path)
+    old = data[start:end]
+    if b"/share/icons" not in old or b"/share/pixmaps" not in old:
+        offset = end + 1
+        continue
+    replacement = next((c for c in candidates if len(c) <= len(old)), None)
+    if replacement is None:
+        sys.exit("cursor path replacement does not fit in " + path)
+    data = data[:start] + replacement + b"\0" * (len(old) - len(replacement)) + data[end:]
+    replaced += 1
+    offset = start + len(old) + 1
+
+if replaced == 0:
+    print("warning: no embedded cursor path found in " + path, file=sys.stderr)
+else:
+    with open(path, "wb") as stream:
+        stream.write(data)
+    print("    patched embedded XCURSOR_PATH in " + path)
+PY
+    done
+    if [ "$found" -eq 0 ]; then
+        echo "warning: libxcb-cursor not found in $app_dir/lib" >&2
+    fi
+}
+
 # Print the highest GLIBC_* symbol version referenced by the staged ELF files.
 compute_max_glibc() {
     local app_dir="$1"
