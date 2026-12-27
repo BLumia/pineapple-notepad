@@ -40,6 +40,13 @@
     <entry name="languageMenuEntries" type="StringList" key="language-menu-entries">
       <default></default>
     </entry>
+    <!-- Plugin ids switched on/off by the user, only where that differs from the plugin's default. -->
+    <entry name="enabledPlugins" type="StringList" key="enabled-plugins">
+      <default></default>
+    </entry>
+    <entry name="disabledPlugins" type="StringList" key="disabled-plugins">
+      <default></default>
+    </entry>
     <entry name="fileStatusAutoDetection" type="Enum" key="file-status-auto-detection">
       <default>2</default>
       <value name="Disabled" value="0"/>

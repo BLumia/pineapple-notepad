@@ -1,0 +1,185 @@
+--- a/include/Scintilla.h
++++ b/include/Scintilla.h
+@@ -283,6 +283,11 @@
+ #define SCI_STYLESETHOTSPOT 2409
+ #define SCI_STYLESETCHECKMONOSPACED 2254
+ #define SCI_STYLEGETCHECKMONOSPACED 2255
++/* Pineapple Notepad extension: after a character in this style, the text
++   continues at the line's next unused tab stop (SCI_ADDTABSTOP) if that is
++   further right. The n-th such character on a line uses the n-th tab stop. */
++#define SCI_STYLESETTABSTOPADVANCE 2990
++#define SCI_STYLEGETTABSTOPADVANCE 2991
+ #define SC_STRETCH_ULTRA_CONDENSED 1
+ #define SC_STRETCH_EXTRA_CONDENSED 2
+ #define SC_STRETCH_CONDENSED 3
+--- a/include/ScintillaMessages.h
++++ b/include/ScintillaMessages.h
+@@ -137,6 +137,8 @@
+ 	StyleSetHotSpot = 2409,
+ 	StyleSetCheckMonospaced = 2254,
+ 	StyleGetCheckMonospaced = 2255,
++	StyleSetTabstopAdvance = 2990,
++	StyleGetTabstopAdvance = 2991,
+ 	StyleSetStretch = 2258,
+ 	StyleGetStretch = 2259,
+ 	StyleSetInvisibleRepresentation = 2256,
+--- a/src/Editor.cxx
++++ b/src/Editor.cxx
+@@ -2810,6 +2810,10 @@
+ 		}
+ 	}
+ 	if (FlagSet(mh.modificationType, ModificationFlags::ChangeTabStops)) {
++		view.llc.Invalidate(LineLayout::ValidLevel::invalid);
++		if (Wrapping()) {
++			NeedWrapping(mh.line, mh.line + 1);
++		}
+ 		Redraw();
+ 	}
+ 	if (FlagSet(mh.modificationType, ModificationFlags::LexerState)) {
+@@ -6112,6 +6116,9 @@
+ 	case Message::StyleSetHotSpot:
+ 		vs.styles[wParam].hotspot = lParam != 0;
+ 		break;
++	case Message::StyleSetTabstopAdvance:
++		vs.styles[wParam].tabstopAdvance = lParam != 0;
++		break;
+ 	case Message::StyleSetCheckMonospaced:
+ 		vs.styles[wParam].checkMonospaced = lParam != 0;
+ 		break;
+@@ -6158,6 +6165,8 @@
+ 		return StringResult(lParam, vs.styles[wParam].invisibleRepresentation);
+ 	case Message::StyleGetHotSpot:
+ 		return vs.styles[wParam].hotspot ? 1 : 0;
++	case Message::StyleGetTabstopAdvance:
++		return vs.styles[wParam].tabstopAdvance ? 1 : 0;
+ 	case Message::StyleGetCheckMonospaced:
+ 		return vs.styles[wParam].checkMonospaced ? 1 : 0;
+ 	default:
+@@ -7721,6 +7730,7 @@
+ 	case Message::StyleSetHotSpot:
+ 	case Message::StyleSetCheckMonospaced:
+ 	case Message::StyleSetInvisibleRepresentation:
++	case Message::StyleSetTabstopAdvance:
+ 		StyleSetMessage(iMessage, wParam, lParam);
+ 		break;
+ 
+@@ -7742,6 +7752,7 @@
+ 	case Message::StyleGetHotSpot:
+ 	case Message::StyleGetCheckMonospaced:
+ 	case Message::StyleGetInvisibleRepresentation:
++	case Message::StyleGetTabstopAdvance:
+ 		return StyleGetMessage(iMessage, wParam, lParam);
+ 
+ 	case Message::StyleResetDefault:
+--- a/src/EditView.cxx
++++ b/src/EditView.cxx
+@@ -252,6 +252,10 @@
+ 	return ldTabstops && ldTabstops->AddTabstop(line, x);
+ }
+ 
++int EditView::TabstopAt(Sci::Line line, size_t index) const noexcept {
++	return ldTabstops ? ldTabstops->GetTabstop(line, index) : 0;
++}
++
+ int EditView::GetNextTabstop(Sci::Line line, int x) const noexcept {
+ 	if (ldTabstops) {
+ 		return ldTabstops->GetNextTabstop(line, x);
+--- a/src/EditView.h
++++ b/src/EditView.h
+@@ -115,6 +115,7 @@
+ 	bool ClearTabstops(Sci::Line line) noexcept;
+ 	bool AddTabstop(Sci::Line line, int x);
+ 	int GetNextTabstop(Sci::Line line, int x) const noexcept;
++	[[nodiscard]] int TabstopAt(Sci::Line line, size_t index) const noexcept override;
+ 	void LinesAddedOrRemoved(Sci::Line lineOfPos, Sci::Line linesAdded);
+ 
+ 	void DropGraphics() noexcept;
+--- a/src/PerLine.cxx
++++ b/src/PerLine.cxx
+@@ -538,6 +538,16 @@
+ 	return false;
+ }
+ 
++int LineTabstops::GetTabstop(Sci::Line line, size_t index) const noexcept {
++	if (line < tabstops.Length()) {
++		const TabstopList *tl = tabstops[line].get();
++		if (tl && index < tl->size()) {
++			return (*tl)[index];
++		}
++	}
++	return 0;
++}
++
+ int LineTabstops::GetNextTabstop(Sci::Line line, int x) const noexcept {
+ 	if (line < tabstops.Length()) {
+ 		const TabstopList *tl = tabstops[line].get();
+--- a/src/PerLine.h
++++ b/src/PerLine.h
+@@ -123,6 +123,7 @@
+ 	bool ClearTabstops(Sci::Line line) noexcept;
+ 	bool AddTabstop(Sci::Line line, int x);
+ 	int GetNextTabstop(Sci::Line line, int x) const noexcept;
++	int GetTabstop(Sci::Line line, size_t index) const noexcept;
+ };
+ 
+ }
+--- a/src/PositionCache.cxx
++++ b/src/PositionCache.cxx
+@@ -412,6 +412,18 @@
+ 
+ void LineLayout::CalculatePositions(Sci::Line line, const TabStopProvider &tsp, const ViewStyle &vstyle) noexcept {
+ 	XYPOSITION widthAccurate = 0.0;
++	// Characters in a tabstopAdvance style continue at the line's matching
++	// tab stop: the n-th such character at the n-th tab stop.
++	size_t advances = 0;
++	auto advanceToTabstop = [&](int i, XYPOSITION x) noexcept -> XYPOSITION {
++		if (vstyle.styles[styles[i]].tabstopAdvance) {
++			const int stop = tsp.TabstopAt(line, advances++);
++			if (stop > x) {
++				return static_cast<XYPOSITION>(stop);
++			}
++		}
++		return x;
++	};
+ 	// Calculate accurate width of whole line
+ 	for (int i = 0; i < numCharsInLine; i++) {
+ 		const XWidth widthChar = GetValue(i);
+@@ -419,7 +431,9 @@
+ 		if (chars[i] == '\t' && vstyle.tabDrawMode != TabDrawMode::ControlChar) {
+ 			widthAccurate = tsp.NextTabstopPos(line, widthAccurate, vstyle.tabWidth);
+ 		}
++		widthAccurate = advanceToTabstop(i, widthAccurate);
+ 	}
++	advances = 0;
+ 	SetWidthMean(widthAccurate / (numCharsInLine ? numCharsInLine : 1));
+ 
+ 	// Accumulate absolute positions from widths and expand tabs
+@@ -431,6 +445,7 @@
+ 		if (chars[i] == '\t' && vstyle.tabDrawMode != TabDrawMode::ControlChar) {
+ 			xPosition = tsp.NextTabstopPos(line, xPosition, vstyle.tabWidth);
+ 		}
++		xPosition = advanceToTabstop(i, xPosition);
+ 	}
+ 	SetPosition(numCharsInLine, xPosition);
+ 
+--- a/src/PositionCache.h
++++ b/src/PositionCache.h
+@@ -49,6 +49,8 @@
+ // A protocol for providing tab stops without exposing all of EditView.
+ struct TabStopProvider {
+ 	[[nodiscard]] virtual XYPOSITION NextTabstopPos(Sci::Line line, XYPOSITION x, XYPOSITION tabWidth) const noexcept = 0;
++	// The line's index-th tab stop, 0 if none.
++	[[nodiscard]] virtual int TabstopAt(Sci::Line line, size_t index) const noexcept = 0;
+ };
+ 
+ class XPositions {
+--- a/src/Style.h
++++ b/src/Style.h
+@@ -48,6 +48,7 @@
+ 	ColourRGBA back = white;
+ 	bool eolFilled = false;
+ 	bool underline = false;
++	bool tabstopAdvance = false;
+ 	enum class CaseForce {mixed, upper, lower, camel};
+ 	CaseForce caseForce = CaseForce::mixed;
+ 	bool visible = true;

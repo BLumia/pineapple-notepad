@@ -99,6 +99,10 @@ QJsonObject loadUserLanguagesObject();
 bool saveUserLanguagesObject(const QJsonObject &languages);
 // Re-reads user-languages.json and invalidates all derived caches.
 void reloadUserLanguages();
+// Languages contributed by plugins, same schema as the "languages" object of
+// language-config.json. They rank between built-in and user entries and are
+// appended to defaultMenuEntries().
+void registerPluginLanguages(const QJsonObject &languages);
 
 // Display name resolution: catalog displayName -> KSH translatedName -> id.
 QString displayName(const QString &languageId);

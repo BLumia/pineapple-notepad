@@ -3,6 +3,7 @@
 #include <KConfigDialog>
 
 class EditorThemePage;
+class PluginsPage;
 
 class SettingsDialog : public KConfigDialog
 {
@@ -12,6 +13,7 @@ public:
     SettingsDialog(QWidget *parent, const QString &name, KCoreConfigSkeleton *config);
 
     void setEditorThemePage(EditorThemePage *page);
+    void setPluginsPage(PluginsPage *page);
 
 protected:
     QSize sizeHint() const override;
@@ -23,4 +25,5 @@ protected:
 private:
     bool hasUnsavedChanges() const;
     EditorThemePage *m_editorThemePage = nullptr;
+    PluginsPage *m_pluginsPage = nullptr;
 };

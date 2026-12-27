@@ -1,5 +1,6 @@
 #include "settingsdialog.h"
 #include "editorthemepage.h"
+#include "pluginspage.h"
 #include "appsettings.h"
 
 #include <KMessageBox>
@@ -28,8 +29,21 @@ void SettingsDialog::setEditorThemePage(EditorThemePage *page)
     }
 }
 
+void SettingsDialog::setPluginsPage(PluginsPage *page)
+{
+    m_pluginsPage = page;
+    if (m_pluginsPage) {
+        connect(m_pluginsPage, &PluginsPage::changed, this, [this]() {
+            updateButtons();
+        });
+    }
+}
+
 bool SettingsDialog::hasChanged()
 {
+    if (m_pluginsPage && m_pluginsPage->hasChanged()) {
+        return true;
+    }
     if (m_editorThemePage && m_editorThemePage->hasThemeChanged()) {
         return true;
     }
@@ -38,6 +52,10 @@ bool SettingsDialog::hasChanged()
 
 void SettingsDialog::updateSettings()
 {
+    if (m_pluginsPage && m_pluginsPage->hasChanged()) {
+        m_pluginsPage->apply();
+        AppSettings::self()->save();
+    }
     bool themeChanged = m_editorThemePage && m_editorThemePage->hasThemeChanged();
     if (themeChanged) {
         AppSettings::setEditorTheme(m_editorThemePage->selectedThemeId());
@@ -55,6 +73,9 @@ void SettingsDialog::updateWidgets()
 {
     if (m_editorThemePage) {
         m_editorThemePage->syncToSaved();
+    }
+    if (m_pluginsPage) {
+        m_pluginsPage->syncToSaved();
     }
     KConfigDialog::updateWidgets();
 }

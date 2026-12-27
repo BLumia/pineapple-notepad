@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gui name="pineapple-notepad-csv"
+     version="5"
+     xmlns="http://www.kde.org/standards/kxmlgui/1.0"
+     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0
+                         http://www.kde.org/standards/kxmlgui/1.0/kxmlgui.xsd">
+  <MenuBar>
+    <Menu name="tools"><text>T&amp;ools</text>
+      <Menu name="csv_tools"><text>CSV</text>
+        <Action name="csv_sort_column_asc" />
+        <Action name="csv_sort_column_desc" />
+        <Action name="csv_sort_column_dialog" />
+        <Separator/>
+        <Action name="csv_select_column" />
+        <Action name="csv_select_column_no_header" />
+        <Separator/>
+        <Action name="csv_set_delimiter" />
+        <Separator/>
+        <Action name="csv_show_columns" />
+        <Action name="csv_show_all_columns" />
+        <Action name="csv_outline_column" />
+        <Action name="csv_align_columns" />
+        <Action name="csv_align_width_limit" />
+      </Menu>
+    </Menu>
+  </MenuBar>
+</gui>

@@ -2,7 +2,7 @@
   {
     "x-pn-name": "scintilla",
     "x-pn-version": "5.7.0",
-    "x-pn-patches": ["scintilla/bug2500-thin-line.patch"],
+    "x-pn-patches": ["scintilla/bug2500-thin-line.patch", "scintilla/qt-rtl-text-measure.patch", "scintilla/csv-tabstop-advance.patch"],
     "type": "file",
     "url": "https://www.scintilla.org/scintilla570.zip",
     "mirror-urls": ["https://sourceforge.net/projects/scintilla/files/scintilla/5.7.0/scintilla570.zip"],
