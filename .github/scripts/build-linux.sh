@@ -164,6 +164,7 @@ export QT_PLUGIN_PATH="$APP_DIR/lib/qt6/plugins:$APP_DIR/lib/plugins:${QT_PLUGIN
 export QML2_IMPORT_PATH="$APP_DIR/lib/qml:$APP_DIR/lib/qt6/qml:${QML2_IMPORT_PATH:-}"
 export FONTCONFIG_FILE="$APP_DIR/etc/fonts/fonts.conf"
 export FONTCONFIG_PATH="$APP_DIR/etc/fonts"
+export XCURSOR_PATH="${XCURSOR_PATH:-$HOME/.local/share/icons:$HOME/.icons:/usr/local/share/icons:/usr/share/icons:/usr/share/pixmaps}"
 # Prefer Wayland, but let Qt fall back to XWayland/X11 when the session's
 # Wayland integration is unusable. An explicit non-wayland override is kept.
 case "${QT_QPA_PLATFORM:-}" in
