@@ -82,7 +82,7 @@ build_app() {
 package_deb() {
     local version max_glibc glibc_ver installed_kb out
     version="$(sed -n 's/^project(pineapple-notepad VERSION \([^ ]*\)).*/\1/p' "$ROOT/CMakeLists.txt")"
-    version="${version:-2.1.1}"
+    version="${version:-2.1.2}"
     out="$OUT_DIR/${APP_NAME}_${version}_${DEB_ARCH}.deb"
 
     rm -rf "$STAGE_DIR"

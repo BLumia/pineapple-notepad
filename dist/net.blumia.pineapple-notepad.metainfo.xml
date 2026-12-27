@@ -36,6 +36,26 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release type="stable" version="2.1.2" date="2026-12-28T00:00:00Z">
+      <description>
+        <heading>Features</heading>
+        <ul>
+          <li>Added a new "Highlight another view" option</li>
+        </ul>
+        <heading>Bugfixes</heading>
+        <ul>
+          <li>Viewport position jump when merge or reload view</li>
+        </ul>
+        <heading>Miscellaneous</heading>
+        <ul>
+          <li>Bumped Qt and KF version used in Windows and macOS CI builds</li>
+          <li>Bumped Scintilla and Lexilla version</li>
+          <li>Added generic-patch icon for diff/patch file for Windows builds</li>
+          <li>Simplified flatpak build manifest</li>
+          <li>Introduced conda-based deb packaging</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="2.1.1" date="2026-12-12T00:00:00Z">
       <description>
         <heading>Bugfixes</heading>
