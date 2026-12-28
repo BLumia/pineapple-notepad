@@ -434,7 +434,7 @@ deb_build() {
     local out="$2"
     mkdir -p "$(dirname "$out")"
     rm -f "$out"
-    dpkg-deb --build --root-owner-group "$stage_dir" "$out" >/dev/null
+    dpkg-deb --build --root-owner-group -Zxz "$stage_dir" "$out" >/dev/null
     echo "==> Built $out"
     ls -lh "$out"
 }
