@@ -421,6 +421,14 @@ bool MainWindow::restorePreviousSession()
         [this]() { return newFileInternal(NewTabPlacement::AppendToEnd, false); });
 }
 
+bool MainWindow::event(QEvent *event)
+{
+    if (event->type() == QEvent::WindowActivate) {
+        emit windowActivated();
+    }
+    return KXmlGuiWindow::event(event);
+}
+
 void MainWindow::changeEvent(QEvent *event)
 {
     if (event->type() == QEvent::PaletteChange) {

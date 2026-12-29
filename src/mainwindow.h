@@ -61,6 +61,10 @@ public:
     void newFile();
     bool restorePreviousSession();
 
+signals:
+    // The window became the active one.
+    void windowActivated();
+
 private slots:
     void toggleMonitoring(bool checked);
     void openFile();
@@ -74,6 +78,7 @@ private slots:
     void onContextMenuRequested(SciEdit *editor, int docId);
 
 protected:
+    bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
     bool queryClose() override;
     void dragEnterEvent(QDragEnterEvent *event) override;

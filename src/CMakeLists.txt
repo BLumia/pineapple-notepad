@@ -36,6 +36,7 @@ PRIVATE
 target_sources(pineapple-notepad
 PRIVATE
     main.cpp
+    applicationcontroller.cpp applicationcontroller.h
     mainwindow.cpp mainwindow.h
     editorthemepage.cpp editorthemepage.h
     settingsdialog.cpp settingsdialog.h

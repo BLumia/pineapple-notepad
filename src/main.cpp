@@ -1,6 +1,7 @@
 #include <QApplication>
 
 #include "appsettings.h"
+#include "applicationcontroller.h"
 #include "dependency_versions.h"
 #include "documentmanager.h"
 #include "mainwindow.h"
@@ -155,11 +156,10 @@ int main(int argc, char *argv[])
     }
 
     DocumentManager *docMgr = new DocumentManager(&a);
+    ApplicationController *controller = new ApplicationController(docMgr, &a);
 
-    MainWindow *mw = new MainWindow(docMgr);
-    if (!mw->restorePreviousSession()) {
-        mw->newFile();
-    }
+    // The first window is the one that restores the session.
+    MainWindow *mw = controller->createSessionWindow();
 
     if (!parser.positionalArguments().isEmpty()) {
         mw->openFiles(parser.positionalArguments());
@@ -170,21 +170,29 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_MACOS
     FileOpenEventHandler * fileOpenEventHandler = new FileOpenEventHandler(&a);
     a.installEventFilter(fileOpenEventHandler);
-    a.connect(fileOpenEventHandler, &FileOpenEventHandler::fileOpen, [&mw](const QUrl & url){
-        if (mw->isHidden()) {
-            mw->showNormal();
-        } else {
-            mw->activateWindow();
+    QObject::connect(fileOpenEventHandler, &FileOpenEventHandler::fileOpen, controller, [controller](const QUrl & url){
+        MainWindow *window = controller->activeWindow();
+        if (!window) {
+            return;
         }
-        mw->openFiles({url.toLocalFile()});
+        if (window->isHidden()) {
+            window->showNormal();
+        } else {
+            window->activateWindow();
+        }
+        window->openFiles({url.toLocalFile()});
     });
 #endif // Q_OS_MACOS
 
-    QObject::connect(&sam, &SingleApplicationManager::dataReached, [mw](const QVariant &data){
-        if (data.canConvert<QStringList>()) {
-            mw->openFiles(data.toStringList());
-            mw->activateWindow();
-            mw->raise();
+    // Another instance was started with files: open them where the user
+    // worked last.
+    QObject::connect(&sam, &SingleApplicationManager::dataReached, controller, [controller](const QVariant &data){
+        if (!data.canConvert<QStringList>()) {
+            return;
+        }
+        if (MainWindow *window = controller->openFilesInActiveWindow(data.toStringList())) {
+            window->activateWindow();
+            window->raise();
         }
     });
 
