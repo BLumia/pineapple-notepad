@@ -3,6 +3,7 @@
 #include "sciedit.h"
 #include "applicationcontroller.h"
 #include "editorarea.h"
+#include "tabwidget.h"
 #include "documentmanager.h"
 #include "sessionmanager.h"
 #include "appsettings.h"
@@ -45,6 +46,7 @@
 
 #include <QActionGroup>
 #include <QApplication>
+#include <QCursor>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -348,7 +350,7 @@ MainWindow::MainWindow(DocumentManager *documentManager, ApplicationController *
         newFileInternal(NewTabPlacement::AppendToEnd, /*activate=*/true, group);
         updateActions();
     });
-    connect(m_viewManager, &EditorArea::tabDraggedOut, this, &MainWindow::onTabDraggedOut);
+    connect(m_viewManager, &EditorArea::tabDropped, this, &MainWindow::onTabDropped);
     connect(m_viewManager, &EditorArea::bookmarkMarginContextMenuRequested, this,
             [this](SciEdit *, const QPoint &globalPos) {
         if (QWidget *container = guiFactory()->container(u"bookmark"_s, this)) {
@@ -3272,23 +3274,16 @@ void MainWindow::moveDocumentToNewWindow(int docId, bool clone)
 
     MainWindow *window = m_controller->createWindow();
     window->resize(normalGeometry().size());
-    window->addTabForDocument(docId, source);
+    window->takeDocument(docId, source, -1, clone);
     window->show();
-
-    if (clone) {
-        return;
-    }
-
-    // Only the tab goes away; the document stays open in the new window.
-    m_viewManager->removeEditor(source);
-    updateActions();
-    if (m_viewManager->count() == 0) {
-        close();
-    }
 }
 
-SciEdit *MainWindow::addTabForDocument(int docId, SciEdit *source)
+SciEdit *MainWindow::takeDocument(int docId, SciEdit *source, int group, bool clone)
 {
+    if (!source) {
+        return nullptr;
+    }
+
     // What the source shows. Taken before anything changes; the top is kept
     // as a document line since this view may wrap the text differently.
     const SciEdit::ViewPosition viewPosition = source->viewPosition();
@@ -3298,7 +3293,10 @@ SciEdit *MainWindow::addTabForDocument(int docId, SciEdit *source)
     // (including the undo history) instead of loading content from disk.
     SciEdit *editor = createEditor(docId);
     initEditorForExistingDocument(docId, editor, source);
-    m_viewManager->addEditor(docId, editor);
+    if (!m_viewManager->tabGroupAt(group)) {
+        group = m_viewManager->activeTabGroup();
+    }
+    m_viewManager->addEditorToGroup(group, docId, editor);
 
     // After the activation: the editor gets its view settings (word wrap in
     // particular) when it becomes the current one, and the saved top line can
@@ -3306,7 +3304,56 @@ SciEdit *MainWindow::addTabForDocument(int docId, SciEdit *source)
     editor->restoreViewPosition(viewPosition);
 
     updateActions();
+
+    if (!clone) {
+        // Only the tab goes away there; the document is open here now.
+        if (auto *sourceWindow = qobject_cast<MainWindow *>(source->window())) {
+            sourceWindow->releaseMovedTab(source);
+        }
+    }
     return editor;
+}
+
+void MainWindow::releaseMovedTab(SciEdit *editor)
+{
+    m_viewManager->removeEditor(editor);
+    updateActions();
+    if (m_viewManager->count() == 0) {
+        close();
+    }
+}
+
+void MainWindow::onTabDropped(TabWidget *sourceTab, int docId, int targetGroup, bool clone)
+{
+    if (!sourceTab) {
+        return;
+    }
+    auto *sourceWindow = qobject_cast<MainWindow *>(sourceTab->window());
+    if (!sourceWindow) {
+        return;
+    }
+
+    if (sourceWindow != this) {
+        takeDocument(docId, sourceWindow->m_viewManager->editorForDocId(docId), targetGroup, clone);
+        return;
+    }
+
+    if (targetGroup != m_viewManager->groupForWidget(sourceTab)) {
+        moveDocumentToView(docId, targetGroup, clone);
+        return;
+    }
+
+    // Dropped on the view the tab came from: offer the split actions.
+    QMenu menu;
+    QAction *moveAction = menu.addAction(QIcon::fromTheme(u"view-split-left-right"_s), tr("Move to Other View"));
+    QAction *cloneAction = menu.addAction(QIcon::fromTheme(u"edit-clone"_s), tr("Clone to Other View"));
+
+    QAction *chosen = menu.exec(QCursor::pos());
+    if (chosen == moveAction) {
+        moveDocumentToOtherView(docId);
+    } else if (chosen == cloneAction) {
+        moveDocumentToOtherView(docId, /*clone=*/true);
+    }
 }
 
 int MainWindow::openFileInView(const QString &filePath, int group, bool activate)
@@ -3329,49 +3376,6 @@ int MainWindow::openFileInView(const QString &filePath, int group, bool activate
         moveDocumentToView(docId, group, /*clone=*/false);
     }
     return docId;
-}
-
-void MainWindow::onTabDraggedOut(int sourceGroup, SciEdit *editor, const QPoint &globalPos)
-{
-    if (!editor) {
-        return;
-    }
-    const int docId = m_viewManager->docIdForEditor(editor);
-    if (docId < 0) {
-        return;
-    }
-    const int sourceGroupOfDoc = m_viewManager->groupOfEditor(editor);
-    if (sourceGroupOfDoc >= 0) {
-        sourceGroup = sourceGroupOfDoc; // resolve by identity, not by the (possibly reordered) index
-    }
-    if (sourceGroup < 0) {
-        return;
-    }
-
-    const int targetGroup = m_viewManager->groupForWidget(QApplication::widgetAt(globalPos));
-    if (targetGroup < 0) {
-        // Released over some other part of the window (or nowhere): nothing
-        // to do; tearing off a new window is a later step.
-        return;
-    }
-
-    if (targetGroup != sourceGroup) {
-        const bool clone = QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier);
-        moveDocumentToView(docId, targetGroup, clone);
-        return;
-    }
-
-    // Released over the view the tab came from: offer the split actions.
-    QMenu menu;
-    QAction *moveAction = menu.addAction(QIcon::fromTheme(u"view-split-left-right"_s), tr("Move to Other View"));
-    QAction *cloneAction = menu.addAction(QIcon::fromTheme(u"edit-clone"_s), tr("Clone to Other View"));
-
-    QAction *chosen = menu.exec(globalPos);
-    if (chosen == moveAction) {
-        moveDocumentToOtherView(docId);
-    } else if (chosen == cloneAction) {
-        moveDocumentToOtherView(docId, /*clone=*/true);
-    }
 }
 
 SciEdit *MainWindow::createEditor(int docId)
@@ -3496,7 +3500,7 @@ int MainWindow::openFileInternal(const QString &filePath, bool activate, bool sk
                 // Open in another window only (moved or opened there): show
                 // it here as well, sharing the document. Switching to it
                 // would switch to nothing.
-                addTabForDocument(existingDocId, doc->firstEditor());
+                takeDocument(existingDocId, doc->firstEditor(), -1, /*clone=*/true);
             }
             return existingDocId;
         }

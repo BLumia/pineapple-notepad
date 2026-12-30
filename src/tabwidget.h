@@ -53,6 +53,10 @@ public:
 
     void updateTabTitle(int tabIndex);
 
+    // MIME format carried by a tab dragged with QDrag (the document id, as
+    // bytes): what the drop targets recognize a tab drag by.
+    static QString tabDragMimeType();
+
 signals:
     void currentEditorChanged(SciEdit *editor);
     void filesDropped(const QStringList &paths);
@@ -60,14 +64,6 @@ signals:
     void contextMenuRequested(SciEdit *editor, int docId);
     void newDocumentRequested();
     void bookmarkMarginContextMenuRequested(SciEdit *editor, const QPoint &globalPos);
-    // Emitted on mouse moves while a tab is pressed: outsideTabBar tells
-    // whether the cursor has left the tab bar (the potential drop phase).
-    void tabDragMoved(const QPoint &globalPos, bool outsideTabBar);
-    // The pressed tab was released (anywhere) — ends the drag feedback.
-    void tabDragFinished();
-    // The pressed tab was released outside the tab bar. The editor identifies
-    // the tab regardless of any reorder that happened during the drag.
-    void tabDraggedOut(SciEdit *editor, const QPoint &globalPos);
 
 private slots:
     void onCurrentChanged(int index);
@@ -84,6 +80,9 @@ private:
     SciEdit *m_dragPressedEditor = nullptr;
 
     int removeTabAt(int index);
+    // Starts a QDrag for the pressed tab once the cursor has left the tab
+    // bar with it; returns when the drag has ended.
+    void startTabDrag(QMouseEvent *trigger);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

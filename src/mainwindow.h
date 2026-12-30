@@ -25,6 +25,7 @@ class QLabel;
 class SciEdit;
 class EditorArea;
 class ApplicationController;
+class TabWidget;
 class DocumentManager;
 class SessionManager;
 class FindReplaceController;
@@ -67,11 +68,14 @@ public:
     void openFiles(const QStringList &paths);
     void newFile();
     bool restorePreviousSession();
-    // Adds a tab showing the document to the active view and activates it.
-    // The document is open already, in another window: the editor is created
-    // after source, an editor of the document, mirrors its view state (zoom,
-    // folds, caret, top line) and shares the Scintilla document.
-    SciEdit *addTabForDocument(int docId, SciEdit *source);
+    // Shows the document, open in another window, in a tab of the view
+    // group (the active one for -1) and activates it. The editor is created
+    // after source, an editor of the document there, mirrors its view state
+    // (zoom, folds, caret, top line) and shares the Scintilla document. With
+    // clone the source keeps its tab; without, the source tab goes away
+    // afterwards and its window closes when it has no tab left. Returns the
+    // editor, or nullptr when there is no source.
+    SciEdit *takeDocument(int docId, SciEdit *source, int group, bool clone);
 
 signals:
     // The window became the active one.
@@ -137,11 +141,13 @@ private:
     // it the way it was shown here. A move then removes the tab here and
     // closes this window when it has none left.
     void moveDocumentToNewWindow(int docId, bool clone);
-    // A tab was dragged out of its tab bar and released over the window:
-    // onto another view it moves (Ctrl clones) the tab there, onto its own
-    // view it offers the move/clone actions in a popup menu. The tab is
-    // identified by its editor, which stays valid across reorders.
-    void onTabDraggedOut(int sourceGroup, SciEdit *editor, const QPoint &globalPos);
+    // A tab dragged out of a tab bar was dropped on one of this window's
+    // views (targetGroup): from this window's other view, from the view it
+    // came from (offering the split actions) or from another window.
+    void onTabDropped(TabWidget *sourceTab, int docId, int targetGroup, bool clone);
+    // The document's tab (editor) left this window for another one: drop it
+    // and close this window when no tab is left.
+    void releaseMovedTab(SciEdit *editor);
     // Opens (or activates) a file's tab in a specific view group.
     int openFileInView(const QString &filePath, int group, bool activate = true);
     QMenu *buildDocumentContextMenu(int docId, SciEdit *editor, QWidget *parent);

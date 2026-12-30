@@ -14,6 +14,9 @@ class TabWidget;
 class SciEdit;
 class DocumentManager;
 class QContextMenuEvent;
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
 
 /*
  * The splitter between the two views. Context menu and double click events
@@ -58,7 +61,6 @@ class EditorArea : public QWidget, public EditorViewManager
 
 public:
     explicit EditorArea(DocumentManager *documentManager, QWidget *parent = nullptr);
-    ~EditorArea() override;
 
     // EditorViewManager interface
     SciEdit *currentEditor() const override;
@@ -133,10 +135,6 @@ public:
     // The tab group widget (nullptr for an unknown group index).
     TabWidget *tabGroupAt(int group) const;
 
-    // Cursor feedback for an ongoing tab drag: the shape shown while
-    // hovering over the given drop target (nullptr -> refusing).
-    Qt::CursorShape tabDragCursorShape(const QWidget *dropTarget, bool copyModifier) const;
-
 signals:
     void currentEditorChanged(SciEdit *editor);
     void filesDropped(const QStringList &paths);
@@ -145,10 +143,11 @@ signals:
     void newDocumentRequested(int group);
     void bookmarkMarginContextMenuRequested(SciEdit *editor, const QPoint &globalPos);
     void activeTabGroupChanged(int group);
-    // A tab was pressed and the mouse released outside its tab bar. The drop
-    // position resolves via groupForWidget(). The editor identifies the
-    // pressed tab regardless of any reorder during the drag.
-    void tabDraggedOut(int sourceGroup, SciEdit *editor, const QPoint &globalPos);
+    // A tab dragged out of the tab bar of sourceTab (this window's or another
+    // window's) was dropped on targetGroup: with clone, the source keeps its
+    // tab. Tab bars and editors of the groups let drops of tabs through to
+    // here (they do not accept them).
+    void tabDropped(TabWidget *sourceTab, int docId, int targetGroup, bool clone);
     // A tab was added to a group / is about to be removed from one. Moving a
     // tab between views recreates the editor object, so consumers holding a
     // SciEdit pointer must re-resolve by docId (or reconnect here) on change.
@@ -157,6 +156,9 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     TabWidget *groupAt(int group) const;
@@ -167,14 +169,11 @@ private:
     void unwrapSplitter();
     void collapseSplitIfSideEmpty();
     void showSplitterContextMenu(const QPoint &globalPos);
-    void updateTabDragCursor(const QPoint &globalPos);
-    void restoreTabDragCursor();
 
     DocumentManager *m_documentManager = nullptr;
     QList<TabWidget *> m_tabGroups;
     QSplitter *m_splitter = nullptr;
     int m_activeGroup = 0;
-    bool m_tabDragCursorActive = false;
     bool m_smartHighlightOtherView = false;
     // The editor of the other view that currently carries the marks of the
     // active view's selection.

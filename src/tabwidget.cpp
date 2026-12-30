@@ -5,11 +5,16 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QContextMenuEvent>
+#include <QCoreApplication>
+#include <QDrag>
 #include <QIcon>
 #include <QLoggingCategory>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QTabBar>
 #include <QToolButton>
+
+using namespace Qt::StringLiterals;
 
 Q_LOGGING_CATEGORY(lcTabWidget, "pnotepad.tabwidget")
 
@@ -369,28 +374,15 @@ bool TabWidget::eventFilter(QObject *watched, QEvent *event)
         } else if (event->type() == QEvent::MouseMove) {
             if (m_dragPressedEditor) {
                 auto *mouseEvent = static_cast<QMouseEvent *>(event);
-                const bool outsideTabBar = !tabBar()->rect().adjusted(-2, -2, 2, 2)
-                        .contains(mouseEvent->position().toPoint());
-                emit tabDragMoved(mouseEvent->globalPosition().toPoint(), outsideTabBar);
-            }
-        } else if (event->type() == QEvent::MouseButtonRelease) {
-            auto *mouseEvent = static_cast<QMouseEvent *>(event);
-            SciEdit *pressedEditor = m_dragPressedEditor;
-            m_dragPressedEditor = nullptr;
-            if (pressedEditor && mouseEvent->button() == Qt::LeftButton) {
-                emit tabDragFinished();
-                // Releasing the mouse outside the tab bar while a tab was pressed
-                // counts as dragging that tab out (QTabBar itself cancels the
-                // reorder). Queued so the bar finishes its own release handling
-                // (and releases the mouse grab) before anything reacts.
-                if (!tabBar()->rect().adjusted(-2, -2, 2, 2)
-                            .contains(mouseEvent->position().toPoint())) {
-                    const QPoint globalPos = mouseEvent->globalPosition().toPoint();
-                    QMetaObject::invokeMethod(this, [this, pressedEditor, globalPos]() {
-                        emit tabDraggedOut(pressedEditor, globalPos);
-                    }, Qt::QueuedConnection);
+                // Leaving the tab bar with a pressed tab starts a drag: the
+                // bar's own reordering only takes place inside itself.
+                if (!tabBar()->rect().adjusted(-2, -2, 2, 2).contains(mouseEvent->position().toPoint())) {
+                    startTabDrag(mouseEvent);
+                    return true;
                 }
             }
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            m_dragPressedEditor = nullptr;
         }
     }
 
@@ -410,4 +402,29 @@ bool TabWidget::eventFilter(QObject *watched, QEvent *event)
     }
 
     return QTabWidget::eventFilter(watched, event);
+}
+
+QString TabWidget::tabDragMimeType()
+{
+    return u"application/x-pnotepad-tab"_s;
+}
+
+void TabWidget::startTabDrag(QMouseEvent *trigger)
+{
+    const int docId = docIdForEditor(m_dragPressedEditor);
+    m_dragPressedEditor = nullptr;
+
+    auto *mime = new QMimeData;
+    mime->setData(tabDragMimeType(), QByteArray::number(docId));
+
+    QDrag drag(this);
+    drag.setMimeData(mime);
+    qCDebug(lcTabWidget) << "Tab drag of document" << docId << "ended with action"
+                         << drag.exec(Qt::MoveAction | Qt::CopyAction);
+
+    // The bar never saw the release that ended the drag, so it may still be
+    // in the middle of its own move: hand it that release.
+    QMouseEvent release(QEvent::MouseButtonRelease, trigger->position(), trigger->globalPosition(),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(tabBar(), &release);
 }

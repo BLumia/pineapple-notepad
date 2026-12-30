@@ -12,6 +12,9 @@
 #include "tabwidget.h"
 
 #include <QApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QTabBar>
@@ -69,7 +72,7 @@ private slots:
     void aggregatedCurrentEditorSignal();
     void splitLayoutRotation();
     void collapseWhenPrimarySideEmpties();
-    void tabDraggedOutSignal();
+    void tabDropEvents();
     void smartHighlightOtherView();
     void smartHighlightOtherViewOnSharedDocument();
 };
@@ -447,19 +450,9 @@ void EditorAreaTest::collapseWhenPrimarySideEmpties()
     QCOMPARE(m_area->documentIdsInGroup(1), Ids({docC}));
 }
 
-void EditorAreaTest::tabDraggedOutSignal()
+void EditorAreaTest::tabDropEvents()
 {
     const int docA = addDocumentToGroup(0);
-    const int docB = addDocumentToGroup(0);
-    m_area->ensureSubView();
-    const int docC = addDocumentToGroup(1);
-
-    QTabBar *bar0 = tabBarForGroup(0);
-    QTabBar *bar1 = tabBarForGroup(1);
-    QVERIFY(bar0);
-    QVERIFY(bar1);
-    const int indexB = m_area->documentIdsInGroup(0).indexOf(docB);
-    QVERIFY(indexB >= 0);
 
     // Real coordinates need a mapped widget
     m_area->resize(800, 600);
@@ -467,48 +460,37 @@ void EditorAreaTest::tabDraggedOutSignal()
     QVERIFY(QTest::qWaitForWindowExposed(m_area));
     QTest::qWait(50);
 
-    // Pressing a tab of group 0 and releasing outside its tab bar reports
-    // the drag-out with the source group and the pressed tab's editor. While
-    // the drag hovers outside the bar, a drop-hint cursor is active (its
-    // exact shape needs an unobscured window, so only presence is asserted).
-    QSignalSpy spy(m_area, &EditorArea::tabDraggedOut);
-    QTest::mousePress(bar0, Qt::LeftButton, {}, bar0->tabRect(indexB).center());
-    const QPoint outsideBar(bar0->width() + 40, bar0->height() + 40);
-    QTest::mouseMove(bar0, outsideBar);
-    QVERIFY(QApplication::overrideCursor());
+    SciEdit *editorA = m_area->editorInGroup(0, docA);
+    QVERIFY(editorA);
+    const QPoint inGroup0 = m_area->mapFromGlobal(editorA->mapToGlobal(editorA->rect().center()));
+    const Qt::DropActions actions = Qt::MoveAction | Qt::CopyAction;
 
-    // Moving back into the tab bar ends the cursor feedback
-    QTest::mouseMove(bar0, bar0->tabRect(indexB).center());
-    QCOMPARE(static_cast<const QCursor *>(QApplication::overrideCursor()), nullptr);
+    // A drag carrying the tab format is accepted over a view (the proposed
+    // action moves, or clones with Ctrl), other drags are left to the base
+    // class so that file drags still reach the window.
+    QMimeData tabMime;
+    tabMime.setData(TabWidget::tabDragMimeType(), QByteArray::number(docA));
+    QDragEnterEvent enter(inGroup0, actions, &tabMime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_area, &enter);
+    QVERIFY(enter.isAccepted());
 
-    QTest::mouseRelease(bar0, Qt::LeftButton, {}, outsideBar);
-    QVERIFY(spy.wait(100));
-    QCOMPARE(spy.size(), 1);
-    QCOMPARE(spy.at(0).at(0).toInt(), 0);
-    QCOMPARE(spy.at(0).at(1).value<SciEdit *>(), m_area->editorInGroup(0, docB));
-    QCOMPARE(static_cast<const QCursor *>(QApplication::overrideCursor()), nullptr);
+    QMimeData textMime;
+    textMime.setText(QStringLiteral("text"));
+    QDragEnterEvent textEnter(inGroup0, actions, &textMime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_area, &textEnter);
+    QVERIFY(!textEnter.isAccepted());
 
-    // The cursor shape follows the drop target and the copy modifier
-    QCOMPARE(m_area->tabDragCursorShape(m_area->editorInGroup(0, docA), false), Qt::DragMoveCursor);
-    QCOMPARE(m_area->tabDragCursorShape(m_area->editorInGroup(1, docC), false), Qt::DragMoveCursor);
-    QCOMPARE(m_area->tabDragCursorShape(m_area->editorInGroup(1, docC), true), Qt::DragCopyCursor);
-    QCOMPARE(m_area->tabDragCursorShape(nullptr, false), Qt::ForbiddenCursor);
-    QCOMPARE(m_area->tabDragCursorShape(m_area, false), Qt::ForbiddenCursor); // not a group widget
+    // Only a drop of a drag started by one of the application's tab widgets
+    // is acted upon: the source tab tells where the document comes from. A
+    // synthetic event has no source, so it is refused here; the real path
+    // (QDrag started by a tab bar) is covered by the manual regression.
+    QSignalSpy spy(m_area, &EditorArea::tabDropped);
+    QDropEvent drop(inGroup0, actions, &tabMime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_area, &drop);
+    QVERIFY(!drop.isAccepted());
+    QCOMPARE(spy.size(), 0);
 
     m_area->hide();
-
-    // Releasing inside the tab bar (a click or a reorder) does not
-    spy.clear();
-    QTest::mousePress(bar0, Qt::LeftButton, {}, bar0->tabRect(0).center());
-    QTest::mouseRelease(bar0, Qt::LeftButton, {}, bar0->tabRect(0).center());
-    QTest::qWait(50);
-    QCOMPARE(spy.size(), 0);
-
-    // A right-button press is not tracked as a drag source
-    QTest::mousePress(bar1, Qt::RightButton, {}, bar1->tabRect(0).center());
-    QTest::mouseRelease(bar1, Qt::RightButton, {}, QPoint(bar1->width() + 20, bar1->height() / 2));
-    QTest::qWait(50);
-    QCOMPARE(spy.size(), 0);
 }
 
 void EditorAreaTest::smartHighlightOtherView()

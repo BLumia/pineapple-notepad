@@ -4,10 +4,12 @@
 #include "tabwidget.h"
 
 #include <QContextMenuEvent>
-#include <QApplication>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QEvent>
-#include <QGuiApplication>
 #include <QMenu>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QSplitter>
 #include <QVBoxLayout>
@@ -32,6 +34,11 @@ EditorArea::EditorArea(DocumentManager *documentManager, QWidget *parent)
     : QWidget(parent)
     , m_documentManager(documentManager)
 {
+    // Takes the drops of tabs dragged out of their tab bar (within this
+    // window or from another one); the tab bars and editors let those
+    // through to here.
+    setAcceptDrops(true);
+
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -40,12 +47,6 @@ EditorArea::EditorArea(DocumentManager *documentManager, QWidget *parent)
     layout->addWidget(primary);
     m_tabGroups.append(primary);
     connectTabWidget(primary);
-}
-
-EditorArea::~EditorArea()
-{
-    // The override cursor is application-global; never leave it behind.
-    restoreTabDragCursor();
 }
 
 TabWidget *EditorArea::groupAt(int group) const
@@ -61,20 +62,6 @@ void EditorArea::connectTabWidget(TabWidget *tab)
     connect(tab, &TabWidget::newDocumentRequested, this, [this, tab]() {
         emit newDocumentRequested(m_tabGroups.indexOf(tab));
     });
-    connect(tab, &TabWidget::tabDraggedOut, this, [this, tab](SciEdit *editor, const QPoint &globalPos) {
-        emit tabDraggedOut(m_tabGroups.indexOf(tab), editor, globalPos);
-    });
-    // Drag feedback: while the pressed tab hovers outside its tab bar, show
-    // a drop hint cursor depending on what is under the mouse.
-    connect(tab, &TabWidget::tabDragMoved, this,
-            [this](const QPoint &globalPos, bool outsideTabBar) {
-        if (outsideTabBar) {
-            updateTabDragCursor(globalPos);
-        } else {
-            restoreTabDragCursor();
-        }
-    });
-    connect(tab, &TabWidget::tabDragFinished, this, &EditorArea::restoreTabDragCursor);
     connect(tab, &TabWidget::bookmarkMarginContextMenuRequested, this, &EditorArea::bookmarkMarginContextMenuRequested);
     // Switching to a tab of a group also makes that group the active one.
     // currentEditorChanged is emitted from the aggregated view (the active
@@ -631,38 +618,58 @@ void EditorArea::setFocusedEditor(SciEdit *editor)
     }
 }
 
-void EditorArea::updateTabDragCursor(const QPoint &globalPos)
-{
-    // The drop target resolution needs a real (visible, unobscured) window,
-    // which is always the case for an actual drag within this application.
-    const bool copy = QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier);
-    const Qt::CursorShape shape = tabDragCursorShape(QApplication::widgetAt(globalPos), copy);
+namespace {
 
-    if (m_tabDragCursorActive) {
-        QApplication::changeOverrideCursor(QCursor(shape));
-    } else {
-        QApplication::setOverrideCursor(QCursor(shape));
-        m_tabDragCursorActive = true;
-    }
+// A tab dragged out of one of the application's tab bars, as far as the
+// format says; whether the drag really comes from one of them is only
+// decided when it is dropped.
+bool isTabDrag(const QMimeData *mime)
+{
+    return mime && mime->hasFormat(TabWidget::tabDragMimeType());
 }
 
-Qt::CursorShape EditorArea::tabDragCursorShape(const QWidget *dropTarget, bool copyModifier) const
-{
-    // A view (of this window) accepts the drop: moving the tab, or cloning
-    // it with Ctrl held. Anywhere else — dock widgets, other panels, outside
-    // the window — currently refuses it.
-    if (groupForWidget(dropTarget) >= 0) {
-        return copyModifier ? Qt::DragCopyCursor : Qt::DragMoveCursor;
-    }
-    return Qt::ForbiddenCursor;
 }
 
-void EditorArea::restoreTabDragCursor()
+void EditorArea::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (m_tabDragCursorActive) {
-        QApplication::restoreOverrideCursor();
-        m_tabDragCursorActive = false;
+    if (isTabDrag(event->mimeData())) {
+        event->acceptProposedAction();
+        return;
     }
+    QWidget::dragEnterEvent(event);
+}
+
+void EditorArea::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (isTabDrag(event->mimeData())) {
+        event->acceptProposedAction();
+        return;
+    }
+    QWidget::dragMoveEvent(event);
+}
+
+void EditorArea::dropEvent(QDropEvent *event)
+{
+    if (!isTabDrag(event->mimeData())) {
+        QWidget::dropEvent(event);
+        return;
+    }
+
+    // Only a drag started by one of the application's tab widgets is acted
+    // upon: the source tab tells where the document comes from.
+    auto *sourceTab = qobject_cast<TabWidget *>(event->source());
+    const int group = sourceTab ? groupForWidget(childAt(event->position().toPoint())) : -1;
+    bool ok = false;
+    const int docId = group >= 0 ? event->mimeData()->data(TabWidget::tabDragMimeType()).toInt(&ok) : -1;
+    if (!ok || docId < 0) {
+        // No known source, not over a view (the splitter handle, say), or no
+        // document: nothing to drop onto.
+        event->ignore();
+        return;
+    }
+
+    emit tabDropped(sourceTab, docId, group, event->proposedAction() == Qt::CopyAction);
+    event->acceptProposedAction();
 }
 
 bool EditorArea::eventFilter(QObject *watched, QEvent *event)
