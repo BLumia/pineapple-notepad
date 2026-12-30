@@ -502,12 +502,6 @@ bool MainWindow::queryClose()
 
     const QVector<int> docIds = m_viewManager->documentIds();
     for (int i = docIds.size() - 1; i >= 0; --i) {
-        // A document another window shows as well only loses its tabs here;
-        // nothing of it goes away, so nobody is asked.
-        if (isDocumentShownInAnotherWindow(docIds[i])) {
-            removeDocumentTabs(docIds[i]);
-            continue;
-        }
         if (!closeDocument(docIds[i], false)) {
             if (m_backupTimer && AppSettings::backupEnabled()) {
                 m_backupTimer->start(AppSettings::backupIntervalSeconds() * 1000);
@@ -3065,8 +3059,14 @@ bool MainWindow::closeDocument(int docId, bool createNewIfEmpty)
         return false;
     }
 
+    // Also shown in another window (opened there as well): only this
+    // window's tabs go away and nothing of the document does, so nobody is
+    // asked and the document is not "closed" for the recently-closed list
+    // either — the same as closing one of two clones in this window.
+    const bool shownInAnotherWindow = isDocumentShownInAnotherWindow(docId);
+
     const bool isUntitledTempEmptyDoc = m_documentManager->isDocumentUntitled(docId) && m_documentManager->getDocumentFilePath(docId).isEmpty() && (editor->textLength() == 0);
-    if (m_documentManager->isDocumentModified(docId) && !isUntitledTempEmptyDoc) {
+    if (!shownInAnotherWindow && m_documentManager->isDocumentModified(docId) && !isUntitledTempEmptyDoc) {
         const QString title = m_documentManager->getDocumentTitle(docId);
         const int ret = QMessageBox::question(this, tr("Save Changes"),
             tr("The document '%1' has been modified.\nDo you want to save your changes?").arg(title),
@@ -3088,7 +3088,7 @@ bool MainWindow::closeDocument(int docId, bool createNewIfEmpty)
         }
     }
 
-    if (!isUntitledTempEmptyDoc) {
+    if (!shownInAnotherWindow && !isUntitledTempEmptyDoc) {
         const QString closedFilePath = m_documentManager->getDocumentFilePath(docId);
         if (!closedFilePath.isEmpty()) {
             m_closedTabHistory.removeAll(closedFilePath);
