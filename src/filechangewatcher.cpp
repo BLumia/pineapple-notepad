@@ -3,6 +3,7 @@
 #include "appsettings.h"
 #include "document.h"
 #include "documentmanager.h"
+#include "editorviewmanager.h"
 #include "sciedit.h"
 
 #include <QAbstractButton>
@@ -38,15 +39,9 @@ FileChangeWatcher::FileChangeWatcher(DocumentManager *documentManager, QObject *
     m_fileWatcher = new QFileSystemWatcher(this);
     connect(m_fileWatcher, &QFileSystemWatcher::fileChanged, this, &FileChangeWatcher::onWatchedFileChanged);
 
-    connect(m_documentManager, &DocumentManager::documentOpened, this, [this](int docId, const QString &) {
-        updateWatchedFileForDocument(docId);
-        // Check the file state right after opening it. The baseline
-        // seeded in updateWatchedFileForDocument() makes this a no-op
-        // unless the file changed on disk while it was being loaded.
-        if (pollingDetectionEnabled()) {
-            checkDocumentFileState(docId);
-        }
-    });
+    // Documents come and go through documentShown()/documentHidden(), called
+    // when the view gains or loses their tabs: at documentOpened() time the
+    // opening window has no editor for the document yet.
     connect(m_documentManager, &DocumentManager::documentSaved, this, [this](int docId, const QString &) {
         updateWatchedFileForDocument(docId);
     });
@@ -63,6 +58,35 @@ FileChangeWatcher::FileChangeWatcher(DocumentManager *documentManager, QObject *
 void FileChangeWatcher::setDialogParent(QWidget *parent)
 {
     m_dialogParent = parent;
+}
+
+void FileChangeWatcher::setEditorViewManager(EditorViewManager *viewManager)
+{
+    m_viewManager = viewManager;
+}
+
+bool FileChangeWatcher::showsDocument(int docId) const
+{
+    // Without a view there is nothing to go by: every document counts as shown.
+    return !m_viewManager || m_viewManager->editorForDocId(docId);
+}
+
+void FileChangeWatcher::documentShown(int docId)
+{
+    updateWatchedFileForDocument(docId);
+    // Check the file state right away. The baseline seeded in
+    // updateWatchedFileForDocument() makes this a no-op unless the file
+    // changed on disk while the document was being loaded, or while only
+    // other windows showed it (whose watchers left it alone).
+    if (pollingDetectionEnabled()) {
+        checkDocumentFileState(docId);
+    }
+}
+
+void FileChangeWatcher::documentHidden(int docId)
+{
+    removeWatchedFileForDocument(docId);
+    m_pendingFileActions.remove(docId);
 }
 
 void FileChangeWatcher::updateWatchedFileForDocument(int docId)
@@ -114,6 +138,10 @@ bool FileChangeWatcher::pollingDetectionEnabled() const
 
 bool FileChangeWatcher::shouldWatchDoc(int docId) const
 {
+    if (!showsDocument(docId)) {
+        return false;
+    }
+
     Document *doc = m_documentManager->getDocument(docId);
     if (!doc || doc->untitled || doc->filePath.isEmpty()) {
         return false;
@@ -424,6 +452,14 @@ void FileChangeWatcher::onWatchedFileChanged(const QString &path)
         return;
     }
 
+    // A subscription left over from before the document's last tab left
+    // this view. Checking the file here would advance the document's
+    // timestamp baseline, and the window that shows it would no longer
+    // be told about the change.
+    if (!showsDocument(docId)) {
+        return;
+    }
+
     Document *doc = m_documentManager->getDocument(docId);
     if (!doc || doc->untitled) {
         return;
@@ -528,9 +564,10 @@ void FileChangeWatcher::onApplicationStateChanged(Qt::ApplicationState state)
 
         for (const int docId : std::as_const(docIds)) {
             // Monitored documents are driven by the watcher; skip them here
-            // to avoid double handling.
+            // to avoid double handling. Documents of other windows are their
+            // watchers' business.
             const Document *doc = m_documentManager->getDocument(docId);
-            if (!doc || doc->isMonitoringOn) {
+            if (!doc || doc->isMonitoringOn || !showsDocument(docId)) {
                 continue;
             }
             checkDocumentFileState(docId);

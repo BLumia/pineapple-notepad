@@ -67,6 +67,11 @@ public:
     void openFiles(const QStringList &paths);
     void newFile();
     bool restorePreviousSession();
+    // Adds a tab showing the document to the active view and activates it.
+    // The document is open already, in another window: the editor is created
+    // after source, an editor of the document, mirrors its view state (zoom,
+    // folds, caret, top line) and shares the Scintilla document.
+    SciEdit *addTabForDocument(int docId, SciEdit *source);
 
 signals:
     // The window became the active one.
@@ -128,6 +133,10 @@ private:
     // recreated in the target view and shares the Scintilla document.
     bool moveDocumentToView(int docId, int targetGroup, bool clone);
     void moveDocumentToOtherView(int docId, bool clone = false);
+    // Moves (clone: copies) the document's tab into a new window, which shows
+    // it the way it was shown here. A move then removes the tab here and
+    // closes this window when it has none left.
+    void moveDocumentToNewWindow(int docId, bool clone);
     // A tab was dragged out of its tab bar and released over the window:
     // onto another view it moves (Ctrl clones) the tab there, onto its own
     // view it offers the move/clone actions in a popup menu. The tab is

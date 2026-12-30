@@ -24,6 +24,13 @@ MainWindow *ApplicationController::createSessionWindow()
     return window;
 }
 
+MainWindow *ApplicationController::createWindow()
+{
+    MainWindow *window = new MainWindow(m_documentManager, this);
+    trackWindow(window);
+    return window;
+}
+
 bool ApplicationController::isLastWindow(const MainWindow *window) const
 {
     for (const QPointer<MainWindow> &other : m_windows) {

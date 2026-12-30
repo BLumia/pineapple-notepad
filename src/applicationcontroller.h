@@ -11,8 +11,9 @@ class MainWindow;
 /*
  * Knows the windows of the application and which one the user works in.
  *
- * For now there is only one window: the one created at startup, which is
- * also the one taking part in the session.
+ * The window created at startup is the one taking part in the session. The
+ * others (createWindow()) show documents moved or opened into them and
+ * leave the session alone.
  */
 class ApplicationController : public QObject
 {
@@ -25,6 +26,10 @@ public:
     // session into it (a new document when there is none). Only this window
     // takes part in the session; windows opened later do not.
     MainWindow *createSessionWindow();
+
+    // Opens another window next to the existing ones: it shows no document
+    // and takes no part in the session. Not shown yet.
+    MainWindow *createWindow();
 
     // The window that was activated last, or any of them when none has been
     // activated yet (the application may not have the focus at startup).

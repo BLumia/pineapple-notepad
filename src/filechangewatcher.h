@@ -9,6 +9,7 @@ class QFileSystemWatcher;
 class QTimer;
 class QWidget;
 class DocumentManager;
+class EditorViewManager;
 
 enum class PendingFileActionType {
     FileModified,
@@ -28,6 +29,10 @@ enum class FileChangeDetectionBackend {
     TimestampPolling = 1
 };
 
+// Watches the files of the documents a window shows and reacts to changes
+// made on disk. There is one per window, responsible for the documents of
+// that window's view only (setEditorViewManager()); which of them are
+// watched at all is a matter of the detection settings.
 class FileChangeWatcher : public QObject
 {
     Q_OBJECT
@@ -35,7 +40,16 @@ class FileChangeWatcher : public QObject
 public:
     explicit FileChangeWatcher(DocumentManager *documentManager, QObject *parent = nullptr);
 
+    // The view whose documents this watcher is responsible for. Documents
+    // shown in other windows only are left to the watcher of that window.
+    void setEditorViewManager(EditorViewManager *viewManager);
     void setDialogParent(QWidget *parent);
+    // A tab showing the document was added to the view: subscribe it (as far
+    // as the settings go) and check its file right away.
+    void documentShown(int docId);
+    // The last tab showing the document left the view: the document is no
+    // longer this watcher's business, and nothing is asked about it here.
+    void documentHidden(int docId);
     void updateWatchedFileForDocument(int docId);
     void removeWatchedFileForDocument(int docId);
     bool promptAndReloadDocument(int docId, bool promptWhenUnmodified, const QString &title, const QString &modifiedMessage, const QString &unmodifiedMessage, bool defaultYes);
@@ -61,10 +75,12 @@ private:
     static QString watchKeyForPath(const QString &path);
     bool performReload(int docId);
     bool shouldWatchDoc(int docId) const;
+    bool showsDocument(int docId) const;
     bool pollingDetectionEnabled() const;
     void checkDocumentFileState(int docId);
 
     DocumentManager *m_documentManager;
+    EditorViewManager *m_viewManager = nullptr;
     QFileSystemWatcher *m_fileWatcher = nullptr;
     QHash<int, QString> m_docIdToWatchedPath;
     QHash<QString, int> m_watchedPathToDocId;

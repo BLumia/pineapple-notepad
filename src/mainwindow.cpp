@@ -372,6 +372,21 @@ MainWindow::MainWindow(DocumentManager *documentManager, ApplicationController *
 
     m_fileChangeWatcher = new FileChangeWatcher(m_documentManager, this);
     m_fileChangeWatcher->setDialogParent(this);
+    // The watcher is responsible for the documents this window shows; the
+    // tabs coming and going tell it which those are.
+    m_fileChangeWatcher->setEditorViewManager(m_viewManager);
+    connect(m_viewManager, &EditorArea::editorAdded, this, [this](int docId, SciEdit *, int) {
+        m_fileChangeWatcher->documentShown(docId);
+    });
+    connect(m_viewManager, &EditorArea::editorAboutToBeRemoved, this, [this](int docId, SciEdit *, int) {
+        // Decided once the tab is really gone: the removal paths emit for
+        // every tab of the document before dropping any of them.
+        QTimer::singleShot(0, this, [this, docId]() {
+            if (!m_viewManager->editorForDocId(docId)) {
+                m_fileChangeWatcher->documentHidden(docId);
+            }
+        });
+    });
     connect(m_fileChangeWatcher, &FileChangeWatcher::documentReloaded, this, [this](int docId) {
         m_viewManager->refreshEditorsForDoc(docId);
         updateWindowTitle();
@@ -577,9 +592,11 @@ void MainWindow::openFiles(const QStringList &paths)
                 qCDebug(lcMainWindow) << "Ignored a path which is not a file and also not a dir:" << abs;
             }
         } else {
-            const int existingDocId = m_documentManager->findDocumentByFilePath(abs);
-            if (existingDocId >= 0) {
-                m_viewManager->switchToDocId(existingDocId);
+            // Already open, here or in another window: openFileInternal()
+            // switches to it, or adds a view here when only another window
+            // shows it.
+            if (m_documentManager->findDocumentByFilePath(abs) >= 0) {
+                openFileInternal(abs);
             } else {
                 const int docId = newFileInternal();
                 if (docId >= 0) {
@@ -1514,6 +1531,18 @@ void MainWindow::setupActions()
     cloneToOtherViewAction->setText(tr("Clone to Other View"));
     connect(cloneToOtherViewAction, &QAction::triggered, this, [this]() {
         moveDocumentToOtherView(m_viewManager->currentDocumentId(), /*clone=*/true);
+    });
+
+    QAction *moveToNewWindowAction = actionCollection()->addAction(u"view_move_to_new_window"_s);
+    moveToNewWindowAction->setText(tr("Move to New Window"));
+    connect(moveToNewWindowAction, &QAction::triggered, this, [this]() {
+        moveDocumentToNewWindow(m_viewManager->currentDocumentId(), /*clone=*/false);
+    });
+
+    QAction *openInNewWindowAction = actionCollection()->addAction(u"view_open_in_new_window"_s);
+    openInNewWindowAction->setText(tr("Open to New Window"));
+    connect(openInNewWindowAction, &QAction::triggered, this, [this]() {
+        moveDocumentToNewWindow(m_viewManager->currentDocumentId(), /*clone=*/true);
     });
 
     QAction *swapSplitViewsAction = actionCollection()->addAction(u"view_split_swap"_s);
@@ -3234,13 +3263,58 @@ void MainWindow::moveDocumentToOtherView(int docId, bool clone)
     moveDocumentToView(docId, targetGroup, clone);
 }
 
+void MainWindow::moveDocumentToNewWindow(int docId, bool clone)
+{
+    SciEdit *source = m_viewManager->editorForDocId(docId);
+    if (!source) {
+        return;
+    }
+
+    MainWindow *window = m_controller->createWindow();
+    window->resize(normalGeometry().size());
+    window->addTabForDocument(docId, source);
+    window->show();
+
+    if (clone) {
+        return;
+    }
+
+    // Only the tab goes away; the document stays open in the new window.
+    m_viewManager->removeEditor(source);
+    updateActions();
+    if (m_viewManager->count() == 0) {
+        close();
+    }
+}
+
+SciEdit *MainWindow::addTabForDocument(int docId, SciEdit *source)
+{
+    // What the source shows. Taken before anything changes; the top is kept
+    // as a document line since this view may wrap the text differently.
+    const SciEdit::ViewPosition viewPosition = source->viewPosition();
+
+    // Create the editor while the source editor still exists so that
+    // Document::attachEditor() hands over the shared Scintilla document
+    // (including the undo history) instead of loading content from disk.
+    SciEdit *editor = createEditor(docId);
+    initEditorForExistingDocument(docId, editor, source);
+    m_viewManager->addEditor(docId, editor);
+
+    // After the activation: the editor gets its view settings (word wrap in
+    // particular) when it becomes the current one, and the saved top line can
+    // only be mapped onto them once they are in effect.
+    editor->restoreViewPosition(viewPosition);
+
+    updateActions();
+    return editor;
+}
+
 int MainWindow::openFileInView(const QString &filePath, int group, bool activate)
 {
     const QString normalizedPath = DocumentManager::normalizeFilePath(filePath);
     const int existingDocId = m_documentManager->findDocumentByFilePath(normalizedPath);
-    if (existingDocId >= 0) {
-        SciEdit *editor = m_viewManager->editorForDocId(existingDocId);
-        if (editor && m_viewManager->groupOfEditor(editor) != group) {
+    if (SciEdit *editor = existingDocId >= 0 ? m_viewManager->editorForDocId(existingDocId) : nullptr) {
+        if (m_viewManager->groupOfEditor(editor) != group) {
             moveDocumentToView(existingDocId, group, /*clone=*/false);
         } else if (activate) {
             m_viewManager->switchToDocId(existingDocId);
@@ -3248,6 +3322,8 @@ int MainWindow::openFileInView(const QString &filePath, int group, bool activate
         return existingDocId;
     }
 
+    // Not open yet, or open in another window only: openFileInternal() adds
+    // a view here in the latter case.
     const int docId = openFileInternal(normalizedPath, activate);
     if (docId >= 0 && group != 0) {
         moveDocumentToView(docId, group, /*clone=*/false);
@@ -3314,16 +3390,15 @@ SciEdit *MainWindow::createEditor(int docId)
     editor->QObject::setProperty("documentId", docId);
 
     if (Document *doc = m_documentManager->getDocument(docId)) {
+        // The change history display state is per-view (while its data lives
+        // in the shared document). A new editor of an already-open document
+        // (moved or cloned, within this window or from another one) inherits
+        // the state from an editor already showing it so that all views show
+        // the same history.
+        if (SciEdit *existing = doc->firstEditor()) {
+            editor->setChangeHistoryEnabled(existing->changeHistoryEnabled());
+        }
         doc->attachEditor(editor);
-    }
-
-    // The change history display state is per-view (while its data lives in
-    // the shared document). A new editor of an already-open document (move
-    // or clone) inherits the state from the existing editor so both views
-    // show the same history.
-    const QVector<SciEdit *> existingEditors = m_viewManager->editorsForDocId(docId);
-    if (!existingEditors.isEmpty()) {
-        editor->setChangeHistoryEnabled(existingEditors.constFirst()->changeHistoryEnabled());
     }
 
     connect(editor, &ScintillaEditBase::savePointChanged, this, [this, docId]() {
@@ -3405,11 +3480,26 @@ int MainWindow::openFileInternal(const QString &filePath, bool activate, bool sk
 
     const int existingDocId = m_documentManager->findDocumentByFilePath(filePath);
     if (existingDocId >= 0) {
-        m_closedTabHistory.removeOne(normalizedPath);
-        if (activate) {
-            m_viewManager->switchToDocId(existingDocId);
+        Document *doc = m_documentManager->getDocument(existingDocId);
+        if (!doc || !doc->hasAnyEditor()) {
+            // No editor is left for the document: what it showed lived in
+            // the editors and is gone. Drop the remains and load the file
+            // anew instead of showing an empty shell.
+            m_documentManager->closeDocument(existingDocId);
+        } else {
+            m_closedTabHistory.removeOne(normalizedPath);
+            if (m_viewManager->editorForDocId(existingDocId)) {
+                if (activate) {
+                    m_viewManager->switchToDocId(existingDocId);
+                }
+            } else {
+                // Open in another window only (moved or opened there): show
+                // it here as well, sharing the document. Switching to it
+                // would switch to nothing.
+                addTabForDocument(existingDocId, doc->firstEditor());
+            }
+            return existingDocId;
         }
-        return existingDocId;
     }
 
     int docId = m_documentManager->openDocument(normalizedPath);
@@ -3797,9 +3887,13 @@ QMenu *MainWindow::buildDocumentContextMenu(int docId, SciEdit *editor, QWidget 
     moveDocMenu->setIcon(QIcon::fromTheme(u"view-split-left-right"_s));
     QAction *moveToOtherViewAction = nullptr;
     QAction *cloneToOtherViewAction = nullptr;
+    QAction *moveToNewWindowAction = nullptr;
+    QAction *openInNewWindowAction = nullptr;
     if (editor) {
         moveToOtherViewAction = moveDocMenu->addAction(QIcon::fromTheme(u"view-split-left-right"_s), tr("Move to Other View"));
         cloneToOtherViewAction = moveDocMenu->addAction(QIcon::fromTheme(u"edit-clone"_s), tr("Clone to Other View"));
+        moveToNewWindowAction = moveDocMenu->addAction(QIcon::fromTheme(u"window-new"_s), tr("Move to New Window"));
+        openInNewWindowAction = moveDocMenu->addAction(QIcon::fromTheme(u"window-new"_s), tr("Open to New Window"));
     }
 
     reloadAction->setEnabled(isLocalFile);
@@ -3848,6 +3942,16 @@ QMenu *MainWindow::buildDocumentContextMenu(int docId, SciEdit *editor, QWidget 
     if (cloneToOtherViewAction) {
         QObject::connect(cloneToOtherViewAction, &QAction::triggered, menu, [this, docId] {
             moveDocumentToOtherView(docId, /*clone=*/true);
+        });
+    }
+    if (moveToNewWindowAction) {
+        QObject::connect(moveToNewWindowAction, &QAction::triggered, menu, [this, docId] {
+            moveDocumentToNewWindow(docId, /*clone=*/false);
+        });
+    }
+    if (openInNewWindowAction) {
+        QObject::connect(openInNewWindowAction, &QAction::triggered, menu, [this, docId] {
+            moveDocumentToNewWindow(docId, /*clone=*/true);
         });
     }
     QObject::connect(saveAction, &QAction::triggered, menu, [this, docId] {
@@ -4298,6 +4402,7 @@ void MainWindow::updateActions()
         "file_export_rtf"_L1, "file_export_html"_L1,
         "copy_as_html"_L1, "copy_as_rtf"_L1, "copy_all_formats"_L1,
         "view_move_to_other_view"_L1, "view_clone_to_other_view"_L1,
+        "view_move_to_new_window"_L1, "view_open_in_new_window"_L1,
     }) {
         QAction *a = actionCollection()->action(name);
         Q_CHECK_PTR(a);
