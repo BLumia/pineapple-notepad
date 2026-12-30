@@ -24,9 +24,10 @@ Q_LOGGING_CATEGORY(lcSessionManager, "pnotepad.sessionmanager")
 
 using namespace Qt::Literals::StringLiterals;
 
-SessionManager::SessionManager(DocumentManager *documentManager, QObject *parent)
+SessionManager::SessionManager(DocumentManager *documentManager, bool persistsSession, QObject *parent)
     : QObject(parent)
     , m_documentManager(documentManager)
+    , m_persistsSession(persistsSession)
 {
 }
 
@@ -78,6 +79,13 @@ KConfigGroup SessionManager::sessionConfigGroup()
 
 void SessionManager::saveSession(EditorViewManager *viewManager, bool writeKConfig)
 {
+    // Every write to the session and its backup snapshots goes through here
+    // or through clearSession(): both stop a window that does not take part
+    // in the session from overwriting what the session window saved.
+    if (!m_persistsSession) {
+        return;
+    }
+
     qCDebug(lcSessionManager) << "Saving session...";
     backupSnapshots(viewManager);
     if (writeKConfig) {
@@ -386,6 +394,10 @@ bool SessionManager::restoreSession(EditorViewManager *viewManager, QWidget *par
 
 void SessionManager::clearSession()
 {
+    if (!m_persistsSession) {
+        return;
+    }
+
     m_backupFileNames.clear();
     KConfigGroup group = sessionConfigGroup();
     group.deleteGroup();

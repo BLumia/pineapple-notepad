@@ -15,7 +15,10 @@ class SessionManager : public QObject
     Q_OBJECT
 
 public:
-    explicit SessionManager(DocumentManager *documentManager, QObject *parent = nullptr);
+    // persistsSession: whether this manager may write the session and its
+    // backup snapshots. The session belongs to one window per application;
+    // the manager of any other window leaves both alone.
+    explicit SessionManager(DocumentManager *documentManager, bool persistsSession = true, QObject *parent = nullptr);
 
     void saveSession(EditorViewManager *viewManager, bool writeKConfig = true);
     bool restoreSession(EditorViewManager *viewManager, QWidget *parentWidget,
@@ -37,5 +40,6 @@ private:
     void writeSessionToKConfig(EditorViewManager *viewManager);
 
     DocumentManager *m_documentManager;
+    const bool m_persistsSession;
     QHash<int, QString> m_backupFileNames;
 };

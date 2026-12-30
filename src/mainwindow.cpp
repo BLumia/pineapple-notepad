@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "sciedit.h"
+#include "applicationcontroller.h"
 #include "editorarea.h"
 #include "documentmanager.h"
 #include "sessionmanager.h"
@@ -112,11 +113,13 @@ Q_LOGGING_CATEGORY(lcMainWindow, "pnotepad.mainwindow")
 
 using namespace Qt::Literals::StringLiterals;
 
-MainWindow::MainWindow(DocumentManager *documentManager, QWidget *parent)
+MainWindow::MainWindow(DocumentManager *documentManager, ApplicationController *controller, bool sessionWindow, QWidget *parent)
     : KXmlGuiWindow(parent)
     , m_documentManager(documentManager)
+    , m_controller(controller)
+    , m_sessionWindow(sessionWindow)
     , m_viewManager(new EditorArea(m_documentManager, this))
-    , m_sessionManager(new SessionManager(m_documentManager, this))
+    , m_sessionManager(new SessionManager(m_documentManager, sessionWindow, this))
     , m_cursorPosStatusLabel(new StatusLabel(190, QStringLiteral("Ln: ?  Col: ?  Pos: ?"), this))
     , m_docStatsStatusLabel(new StatusLabel(180, QStringLiteral("Len: ?  Lines: ?"), this))
     , m_indentStatusLabel(new StatusLabel(80, QStringLiteral("Spaces: 4"), this))
@@ -127,6 +130,9 @@ MainWindow::MainWindow(DocumentManager *documentManager, QWidget *parent)
     , m_macroRecorder(new MacroRecorder(this))
     , m_findReplaceController(new FindReplaceController([this]() -> SciEdit * { return m_viewManager->currentEditor(); }, this))
 {
+    // A closed window is gone rather than hidden: its editors go with it,
+    // which is what tells whether a document is still shown somewhere.
+    setAttribute(Qt::WA_DeleteOnClose);
     setAcceptDrops(true);
     setCentralWidget(m_viewManager);
 
@@ -358,9 +364,6 @@ MainWindow::MainWindow(DocumentManager *documentManager, QWidget *parent)
         m_sessionManager->removeBackupForDoc(docId);
         updateActions(); // e.g. favorites state after "Save As" changes the file path
     });
-    connect(m_documentManager, &DocumentManager::documentClosed, this, [this](int docId) {
-        m_sessionManager->removeBackupForDoc(docId);
-    });
     connect(m_documentManager, &DocumentManager::documentReadOnlyChanged, this, [this](int docId, bool readOnly) {
         for (SciEdit *e : m_viewManager->editorsForDocId(docId))
             e->setReadOnly(readOnly);
@@ -458,18 +461,38 @@ bool MainWindow::queryClose()
         group.sync();
     }
 
-    if (AppSettings::saveSessionOnClose()) {
+    // The last window takes its documents down with the application; any
+    // other one goes away on its own and must not leave them behind in the
+    // document manager.
+    const bool lastWindow = m_controller->isLastWindow(this);
+
+    // Unsaved documents survive a close without asking only in the session
+    // window, where the session keeps them. Any other window asks about
+    // them, as this one does when the session does not.
+    if (m_sessionWindow && AppSettings::saveSessionOnClose()) {
         saveSession();
+        if (!lastWindow) {
+            removeAllDocumentTabs();
+        }
         return true;
     }
 
-    if (!hasUnsavedOrTempDocuments()) {
+    if (m_sessionWindow && !hasUnsavedOrTempDocuments()) {
         clearSession();
+        if (!lastWindow) {
+            removeAllDocumentTabs();
+        }
         return true;
     }
 
     const QVector<int> docIds = m_viewManager->documentIds();
     for (int i = docIds.size() - 1; i >= 0; --i) {
+        // A document another window shows as well only loses its tabs here;
+        // nothing of it goes away, so nobody is asked.
+        if (isDocumentShownInAnotherWindow(docIds[i])) {
+            removeDocumentTabs(docIds[i]);
+            continue;
+        }
         if (!closeDocument(docIds[i], false)) {
             if (m_backupTimer && AppSettings::backupEnabled()) {
                 m_backupTimer->start(AppSettings::backupIntervalSeconds() * 1000);
@@ -2785,7 +2808,9 @@ void MainWindow::clearSession()
 
 void MainWindow::updateBackupTimer()
 {
-    const bool enabled = AppSettings::backupEnabled();
+    // Only the session window makes backup snapshots: for the other windows
+    // there is no session they could be restored from.
+    const bool enabled = m_sessionWindow && AppSettings::backupEnabled();
     const int interval = AppSettings::backupIntervalSeconds();
     if (enabled && interval > 0) {
         if (!m_backupTimer) {
@@ -3034,13 +3059,6 @@ bool MainWindow::closeDocument(int docId, bool createNewIfEmpty)
         }
     }
 
-    Document *doc = m_documentManager->getDocument(docId);
-    if (doc) {
-        doc->removeEditorReference(editor);
-    }
-
-    m_viewManager->removeAllEditorsForDoc(docId);
-
     if (!isUntitledTempEmptyDoc) {
         const QString closedFilePath = m_documentManager->getDocumentFilePath(docId);
         if (!closedFilePath.isEmpty()) {
@@ -3051,8 +3069,10 @@ bool MainWindow::closeDocument(int docId, bool createNewIfEmpty)
         }
     }
 
-    if (!doc || !doc->hasAnyEditor()) {
-        m_documentManager->closeDocument(docId);
+    // A document that is gone has no use for its backup snapshot; one that
+    // stays open in another view or window keeps the snapshot with it.
+    if (removeDocumentTabs(docId)) {
+        m_sessionManager->removeBackupForDoc(docId);
     }
 
     if (createNewIfEmpty && m_viewManager->count() == 0) {
@@ -3060,6 +3080,51 @@ bool MainWindow::closeDocument(int docId, bool createNewIfEmpty)
     }
 
     return true;
+}
+
+bool MainWindow::removeDocumentTabs(int docId)
+{
+    // The tabs' editors are deleted later (deleteLater): drop their
+    // references first, so that hasAnyEditor() below only sees the editors
+    // of other windows.
+    Document *doc = m_documentManager->getDocument(docId);
+    if (doc) {
+        const QVector<SciEdit *> editors = m_viewManager->editorsForDocId(docId);
+        for (SciEdit *editor : editors) {
+            doc->removeEditorReference(editor);
+        }
+    }
+
+    m_viewManager->removeAllEditorsForDoc(docId);
+
+    if (doc && doc->hasAnyEditor()) {
+        return false;
+    }
+    m_documentManager->closeDocument(docId);
+    return true;
+}
+
+void MainWindow::removeAllDocumentTabs()
+{
+    const QVector<int> docIds = m_viewManager->documentIds();
+    for (int docId : docIds) {
+        removeDocumentTabs(docId);
+    }
+}
+
+bool MainWindow::isDocumentShownInAnotherWindow(int docId) const
+{
+    const Document *doc = m_documentManager->getDocument(docId);
+    if (!doc) {
+        return false;
+    }
+    const QVector<SciEdit *> editorsHere = m_viewManager->editorsForDocId(docId);
+    for (const QPointer<SciEdit> &ref : doc->editorReferences()) {
+        if (ref && !editorsHere.contains(ref.data())) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool MainWindow::closeAllDocuments()

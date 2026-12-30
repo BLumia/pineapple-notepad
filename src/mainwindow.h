@@ -24,6 +24,7 @@
 class QLabel;
 class SciEdit;
 class EditorArea;
+class ApplicationController;
 class DocumentManager;
 class SessionManager;
 class FindReplaceController;
@@ -55,7 +56,13 @@ class MainWindow : public KXmlGuiWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(DocumentManager *documentManager, QWidget *parent = nullptr);
+    // sessionWindow: the window restores the session at startup and is the
+    // only one to save it and its backup snapshots. There is one per
+    // application (see ApplicationController); every other window leaves
+    // both alone. controller: knows all windows of the application; whether
+    // others remain decides what closing this one means (see queryClose()).
+    explicit MainWindow(DocumentManager *documentManager, ApplicationController *controller,
+                        bool sessionWindow = false, QWidget *parent = nullptr);
     ~MainWindow();
     void openFiles(const QStringList &paths);
     void newFile();
@@ -107,6 +114,15 @@ private:
     // Closes a single tab of one view. If the document is also open in
     // another view, only that tab is removed and the document stays open.
     void closeTabRequested(SciEdit *editor, int docId);
+    // Removes the document's tabs from this window without asking about
+    // unsaved changes: the document stays open where other editors show it
+    // and, when none does, leaves the document manager (so that opening its
+    // file later loads it anew). Returns whether the document left the
+    // document manager.
+    bool removeDocumentTabs(int docId);
+    void removeAllDocumentTabs();
+    // Whether an editor showing the document belongs to another window.
+    bool isDocumentShownInAnotherWindow(int docId) const;
     // Moves or clones the document's tab of the (active) source view into
     // targetGroup (0 or 1), creating the sub view on demand. The editor is
     // recreated in the target view and shares the Scintilla document.
@@ -181,6 +197,8 @@ private:
     void recomputeDocumentModified(int docId);
 
     DocumentManager *m_documentManager;
+    ApplicationController *m_controller;
+    const bool m_sessionWindow;
     EditorArea *m_viewManager;
     SessionManager *m_sessionManager;
     StatusLabel *m_cursorPosStatusLabel;

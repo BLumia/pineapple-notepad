@@ -35,6 +35,9 @@ public:
     // when there is none left.
     MainWindow *openFilesInActiveWindow(const QStringList &paths);
 
+    // Whether window is the only one left.
+    bool isLastWindow(const MainWindow *window) const;
+
 private:
     void trackWindow(MainWindow *window);
 

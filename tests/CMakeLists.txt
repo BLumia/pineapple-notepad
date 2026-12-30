@@ -241,3 +241,25 @@ add_test(NAME viewposition_test COMMAND viewposition_test)
 set_tests_properties(viewposition_test PROPERTIES
     ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
 )
+
+# SessionManager lives in the application target and uses the generated
+# AppSettings, so both are built for the test directly.
+add_executable(sessionmanager_test)
+target_sources(sessionmanager_test PRIVATE
+    sessionmanager_test.cpp
+    ../src/sessionmanager.cpp ../src/sessionmanager.h
+)
+kconfig_add_kcfg_files(sessionmanager_test GENERATE_MOC
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/appsettings.kcfgc
+)
+target_include_directories(sessionmanager_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(sessionmanager_test PRIVATE
+    pineapple-notepad-lib
+    KF6::ConfigGui
+    Qt6::Test
+    Qt6::Widgets
+)
+add_test(NAME sessionmanager_test COMMAND sessionmanager_test)
+set_tests_properties(sessionmanager_test PROPERTIES
+    ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+)

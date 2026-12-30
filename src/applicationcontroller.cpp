@@ -14,7 +14,7 @@ MainWindow *ApplicationController::createSessionWindow()
         return m_sessionWindow;
     }
 
-    MainWindow *window = new MainWindow(m_documentManager);
+    MainWindow *window = new MainWindow(m_documentManager, this, /*sessionWindow=*/true);
     m_sessionWindow = window;
     trackWindow(window);
 
@@ -22,6 +22,16 @@ MainWindow *ApplicationController::createSessionWindow()
         window->newFile();
     }
     return window;
+}
+
+bool ApplicationController::isLastWindow(const MainWindow *window) const
+{
+    for (const QPointer<MainWindow> &other : m_windows) {
+        if (other && other.data() != window) {
+            return false;
+        }
+    }
+    return true;
 }
 
 MainWindow *ApplicationController::activeWindow() const
