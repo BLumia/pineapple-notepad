@@ -148,6 +148,10 @@ signals:
     // tab. Tab bars and editors of the groups let drops of tabs through to
     // here (they do not accept them).
     void tabDropped(TabWidget *sourceTab, int docId, int targetGroup, bool clone);
+    // A drag of a tab of this window is running (TabWidget::tabDragStarted()
+    // / tabDragEnded()): in between, this window must not be destroyed.
+    void tabDragStarted();
+    void tabDragEnded();
     // A tab drag out of one of this window's tab bars ended with nobody
     // taking the drop (see TabWidget::tabDroppedNowhere).
     void tabDroppedNowhere(int docId, const QPoint &globalPos, bool clone);

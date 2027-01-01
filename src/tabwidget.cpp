@@ -444,6 +444,7 @@ void TabWidget::startTabDrag(QMouseEvent *trigger)
 
     QDrag drag(this);
     drag.setMimeData(mime);
+    emit tabDragStarted();
     const Qt::DropAction result = drag.exec(Qt::MoveAction | Qt::CopyAction);
     qCDebug(lcTabWidget) << "Tab drag of document" << docId << "ended with action" << result
                          << "on target" << drag.target();
@@ -461,4 +462,5 @@ void TabWidget::startTabDrag(QMouseEvent *trigger)
         emit tabDroppedNowhere(docId, QCursor::pos(),
                                QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier));
     }
+    emit tabDragEnded();
 }

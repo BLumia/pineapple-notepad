@@ -351,6 +351,8 @@ MainWindow::MainWindow(DocumentManager *documentManager, ApplicationController *
         updateActions();
     });
     connect(m_viewManager, &EditorArea::tabDropped, this, &MainWindow::onTabDropped);
+    connect(m_viewManager, &EditorArea::tabDragStarted, this, &MainWindow::onTabDragStarted);
+    connect(m_viewManager, &EditorArea::tabDragEnded, this, &MainWindow::onTabDragEnded);
     connect(m_viewManager, &EditorArea::tabDroppedNowhere, this, &MainWindow::onTabDroppedNowhere);
     connect(m_viewManager, &EditorArea::bookmarkMarginContextMenuRequested, this,
             [this](SciEdit *, const QPoint &globalPos) {
@@ -468,6 +470,12 @@ void MainWindow::showEvent(QShowEvent *event)
 
 bool MainWindow::queryClose()
 {
+    // A tab drag of this window is running: it has to stay alive until the
+    // drag ends (see onTabDragEnded()).
+    if (m_tabDragActive) {
+        return false;
+    }
+
     if (m_backupTimer) {
         m_backupTimer->stop();
     }
@@ -3363,7 +3371,30 @@ void MainWindow::releaseMovedTab(SciEdit *editor)
     m_viewManager->removeEditor(editor);
     updateActions();
     if (m_viewManager->count() == 0) {
-        close();
+        // While this window's own tab drag runs, it has to stay alive: the
+        // drag code is on the stack, and exec() keeps delivering events on
+        // macOS and X11. The close waits for the drag to end then.
+        if (m_tabDragActive) {
+            m_closeAfterTabDrag = true;
+        } else {
+            close();
+        }
+    }
+}
+
+void MainWindow::onTabDragStarted()
+{
+    m_tabDragActive = true;
+}
+
+void MainWindow::onTabDragEnded()
+{
+    m_tabDragActive = false;
+    if (m_closeAfterTabDrag) {
+        m_closeAfterTabDrag = false;
+        if (m_viewManager->count() == 0) {
+            close();
+        }
     }
 }
 
@@ -3387,17 +3418,21 @@ void MainWindow::onTabDropped(TabWidget *sourceTab, int docId, int targetGroup, 
         return;
     }
 
-    // Dropped on the view the tab came from: offer the split actions.
-    QMenu menu;
-    QAction *moveAction = menu.addAction(QIcon::fromTheme(u"view-split-left-right"_s), tr("Move to Other View"));
-    QAction *cloneAction = menu.addAction(QIcon::fromTheme(u"edit-clone"_s), tr("Clone to Other View"));
+    // Dropped on the view the tab came from: offer the split actions once
+    // the drag is over (the menu runs an event loop of its own, which must
+    // not be inside the drop).
+    QMetaObject::invokeMethod(this, [this, docId]() {
+        QMenu menu;
+        QAction *moveAction = menu.addAction(QIcon::fromTheme(u"view-split-left-right"_s), tr("Move to Other View"));
+        QAction *cloneAction = menu.addAction(QIcon::fromTheme(u"edit-clone"_s), tr("Clone to Other View"));
 
-    QAction *chosen = menu.exec(QCursor::pos());
-    if (chosen == moveAction) {
-        moveDocumentToOtherView(docId);
-    } else if (chosen == cloneAction) {
-        moveDocumentToOtherView(docId, /*clone=*/true);
-    }
+        QAction *chosen = menu.exec(QCursor::pos());
+        if (chosen == moveAction) {
+            moveDocumentToOtherView(docId);
+        } else if (chosen == cloneAction) {
+            moveDocumentToOtherView(docId, /*clone=*/true);
+        }
+    }, Qt::QueuedConnection);
 }
 
 int MainWindow::openFileInView(const QString &filePath, int group, bool activate)

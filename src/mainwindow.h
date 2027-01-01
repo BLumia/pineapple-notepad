@@ -157,6 +157,11 @@ private:
     // The document's tab (editor) left this window for another one: drop it
     // and close this window when no tab is left.
     void releaseMovedTab(SciEdit *editor);
+    // A drag of a tab of this window is running (see tabDragStarted() of
+    // EditorArea): the window stays alive until it ends, whatever happens
+    // to its tabs in between.
+    void onTabDragStarted();
+    void onTabDragEnded();
     // Opens (or activates) a file's tab in a specific view group.
     int openFileInView(const QString &filePath, int group, bool activate = true);
     QMenu *buildDocumentContextMenu(int docId, SciEdit *editor, QWidget *parent);
@@ -261,6 +266,8 @@ private:
     MacroRecorder *m_macroRecorder = nullptr;
     QDialog *m_charSelectDialog = nullptr;
     QStringList m_closedTabHistory;
+    bool m_tabDragActive = false;
+    bool m_closeAfterTabDrag = false;
 };
 
 // plainly for KConfigDialog

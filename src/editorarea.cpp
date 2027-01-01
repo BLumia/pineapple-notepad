@@ -63,6 +63,8 @@ void EditorArea::connectTabWidget(TabWidget *tab)
         emit newDocumentRequested(m_tabGroups.indexOf(tab));
     });
     connect(tab, &TabWidget::bookmarkMarginContextMenuRequested, this, &EditorArea::bookmarkMarginContextMenuRequested);
+    connect(tab, &TabWidget::tabDragStarted, this, &EditorArea::tabDragStarted);
+    connect(tab, &TabWidget::tabDragEnded, this, &EditorArea::tabDragEnded);
     connect(tab, &TabWidget::tabDroppedNowhere, this, &EditorArea::tabDroppedNowhere);
     // Switching to a tab of a group also makes that group the active one.
     // currentEditorChanged is emitted from the aggregated view (the active

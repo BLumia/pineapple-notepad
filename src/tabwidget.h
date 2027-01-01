@@ -64,6 +64,13 @@ signals:
     void contextMenuRequested(SciEdit *editor, int docId);
     void newDocumentRequested();
     void bookmarkMarginContextMenuRequested(SciEdit *editor, const QPoint &globalPos);
+    // A drag of a tab of this tab bar is running: tabDragStarted() right
+    // before QDrag::exec(), tabDragEnded() once it has returned. On macOS
+    // and X11 exec() keeps delivering events, so in between nothing may
+    // destroy this window (the drag code is on the stack, and the QDrag is
+    // a child of this widget).
+    void tabDragStarted();
+    void tabDragEnded();
     // A tab drag ended with no widget of the application taking the drop,
     // neither on a view nor elsewhere in a window, and not cancelled: the
     // cursor was at globalPos and clone says whether Ctrl was held, as for a
