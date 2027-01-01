@@ -64,6 +64,12 @@ signals:
     void contextMenuRequested(SciEdit *editor, int docId);
     void newDocumentRequested();
     void bookmarkMarginContextMenuRequested(SciEdit *editor, const QPoint &globalPos);
+    // A tab drag ended with no widget of the application taking the drop,
+    // neither on a view nor elsewhere in a window, and not cancelled: the
+    // cursor was at globalPos and clone says whether Ctrl was held, as for a
+    // drop on a view. Whether the tab becomes a window of its own is for
+    // the owner of the windows to decide.
+    void tabDroppedNowhere(int docId, const QPoint &globalPos, bool clone);
 
 private slots:
     void onCurrentChanged(int index);

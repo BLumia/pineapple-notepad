@@ -351,6 +351,7 @@ MainWindow::MainWindow(DocumentManager *documentManager, ApplicationController *
         updateActions();
     });
     connect(m_viewManager, &EditorArea::tabDropped, this, &MainWindow::onTabDropped);
+    connect(m_viewManager, &EditorArea::tabDroppedNowhere, this, &MainWindow::onTabDroppedNowhere);
     connect(m_viewManager, &EditorArea::bookmarkMarginContextMenuRequested, this,
             [this](SciEdit *, const QPoint &globalPos) {
         if (QWidget *container = guiFactory()->container(u"bookmark"_s, this)) {
@@ -518,7 +519,11 @@ bool MainWindow::queryClose()
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (event && event->mimeData() && event->mimeData()->hasUrls()) {
+    // Files, and tabs dragged out of a tab bar: every place of the window
+    // takes both (a tab goes to the view it is dropped on, otherwise to the
+    // active one).
+    if (event && event->mimeData()
+        && (event->mimeData()->hasUrls() || event->mimeData()->hasFormat(TabWidget::tabDragMimeType()))) {
         event->acceptProposedAction();
         return;
     }
@@ -527,7 +532,17 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 
 void MainWindow::dropEvent(QDropEvent *event)
 {
-    if (!event || !event->mimeData() || !event->mimeData()->hasUrls()) {
+    if (!event || !event->mimeData()) {
+        KXmlGuiWindow::dropEvent(event);
+        return;
+    }
+
+    if (event->mimeData()->hasFormat(TabWidget::tabDragMimeType())) {
+        dropTab(event);
+        return;
+    }
+
+    if (!event->mimeData()->hasUrls()) {
         KXmlGuiWindow::dropEvent(event);
         return;
     }
@@ -552,6 +567,23 @@ void MainWindow::dropEvent(QDropEvent *event)
     }
 
     KXmlGuiWindow::dropEvent(event);
+}
+
+void MainWindow::dropTab(QDropEvent *event)
+{
+    // A tab was dropped on a place of the window that is not a view: it
+    // comes into the active view, unless it is already in this window (then
+    // there is nothing to bring over). The drop is taken either way, so that
+    // the drag does not count as released outside the application.
+    auto *sourceTab = qobject_cast<TabWidget *>(event->source());
+    auto *sourceWindow = sourceTab ? qobject_cast<MainWindow *>(sourceTab->window()) : nullptr;
+    bool ok = false;
+    const int docId = event->mimeData()->data(TabWidget::tabDragMimeType()).toInt(&ok);
+    if (ok && sourceWindow && sourceWindow != this) {
+        takeDocument(docId, sourceWindow->m_viewManager->editorForDocId(docId), m_viewManager->activeTabGroup(),
+                     event->proposedAction() == Qt::CopyAction);
+    }
+    event->acceptProposedAction();
 }
 
 void MainWindow::openFiles(const QStringList &paths)
@@ -3265,7 +3297,7 @@ void MainWindow::moveDocumentToOtherView(int docId, bool clone)
     moveDocumentToView(docId, targetGroup, clone);
 }
 
-void MainWindow::moveDocumentToNewWindow(int docId, bool clone)
+void MainWindow::moveDocumentToNewWindow(int docId, bool clone, std::optional<QPoint> position)
 {
     SciEdit *source = m_viewManager->editorForDocId(docId);
     if (!source) {
@@ -3274,8 +3306,20 @@ void MainWindow::moveDocumentToNewWindow(int docId, bool clone)
 
     MainWindow *window = m_controller->createWindow();
     window->resize(normalGeometry().size());
+    if (position) {
+        window->move(*position);
+    }
     window->takeDocument(docId, source, -1, clone);
     window->show();
+}
+
+void MainWindow::onTabDroppedNowhere(int docId, const QPoint &globalPos, bool clone)
+{
+    // Every window of the application takes drops of tabs, so this was a
+    // release outside all of them: the tab becomes a window of its own at
+    // the release point (where the system does not let a window be placed,
+    // it decides on the position itself).
+    moveDocumentToNewWindow(docId, clone, globalPos);
 }
 
 SciEdit *MainWindow::takeDocument(int docId, SciEdit *source, int group, bool clone)

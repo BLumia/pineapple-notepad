@@ -63,6 +63,7 @@ void EditorArea::connectTabWidget(TabWidget *tab)
         emit newDocumentRequested(m_tabGroups.indexOf(tab));
     });
     connect(tab, &TabWidget::bookmarkMarginContextMenuRequested, this, &EditorArea::bookmarkMarginContextMenuRequested);
+    connect(tab, &TabWidget::tabDroppedNowhere, this, &EditorArea::tabDroppedNowhere);
     // Switching to a tab of a group also makes that group the active one.
     // currentEditorChanged is emitted from the aggregated view (the active
     // group's current editor) so that background events of a group (e.g.
@@ -662,8 +663,9 @@ void EditorArea::dropEvent(QDropEvent *event)
     bool ok = false;
     const int docId = group >= 0 ? event->mimeData()->data(TabWidget::tabDragMimeType()).toInt(&ok) : -1;
     if (!ok || docId < 0) {
-        // No known source, not over a view (the splitter handle, say), or no
-        // document: nothing to drop onto.
+        // No known source or no document: nothing to act on. Not over a
+        // view (the splitter handle): the window takes it into its active
+        // view instead (MainWindow::dropTab()).
         event->ignore();
         return;
     }

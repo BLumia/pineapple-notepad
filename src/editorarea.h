@@ -148,6 +148,9 @@ signals:
     // tab. Tab bars and editors of the groups let drops of tabs through to
     // here (they do not accept them).
     void tabDropped(TabWidget *sourceTab, int docId, int targetGroup, bool clone);
+    // A tab drag out of one of this window's tab bars ended with nobody
+    // taking the drop (see TabWidget::tabDroppedNowhere).
+    void tabDroppedNowhere(int docId, const QPoint &globalPos, bool clone);
     // A tab was added to a group / is about to be removed from one. Moving a
     // tab between views recreates the editor object, so consumers holding a
     // SciEdit pointer must re-resolve by docId (or reconnect here) on change.

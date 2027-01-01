@@ -6,7 +6,9 @@
 #include <QMessageBox>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QDrag>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QLoggingCategory>
 #include <QMimeData>
@@ -17,6 +19,29 @@
 using namespace Qt::StringLiterals;
 
 Q_LOGGING_CATEGORY(lcTabWidget, "pnotepad.tabwidget")
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
+namespace {
+
+// Whether the left mouse button is held right now. QDrag::exec() reports a
+// cancel (Esc) and a drop that nobody took alike, as IgnoreAction; what
+// tells them apart is that a drop released the button. On Windows that
+// release is consumed by the drag-and-drop machinery and Qt's cached button
+// state is not updated yet at this point, so the OS is asked directly;
+// elsewhere Qt has seen the release.
+bool leftMouseButtonHeld()
+{
+#ifdef Q_OS_WIN
+    return GetAsyncKeyState(VK_LBUTTON) < 0;
+#else
+    return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton);
+#endif
+}
+
+}
 
 TabWidget::TabWidget(DocumentManager *documentManager, QWidget *parent)
     : QTabWidget(parent)
@@ -419,12 +444,21 @@ void TabWidget::startTabDrag(QMouseEvent *trigger)
 
     QDrag drag(this);
     drag.setMimeData(mime);
-    qCDebug(lcTabWidget) << "Tab drag of document" << docId << "ended with action"
-                         << drag.exec(Qt::MoveAction | Qt::CopyAction);
+    const Qt::DropAction result = drag.exec(Qt::MoveAction | Qt::CopyAction);
+    qCDebug(lcTabWidget) << "Tab drag of document" << docId << "ended with action" << result
+                         << "on target" << drag.target();
 
     // The bar never saw the release that ended the drag, so it may still be
     // in the middle of its own move: hand it that release.
     QMouseEvent release(QEvent::MouseButtonRelease, trigger->position(), trigger->globalPosition(),
                         Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QCoreApplication::sendEvent(tabBar(), &release);
+
+    if (drag.target() == nullptr && !leftMouseButtonHeld()) {
+        // No widget of the application took the drop, whatever another
+        // application may have done with it: a window of its own may be
+        // due. A cancel (Esc) leaves the button held and is left alone.
+        emit tabDroppedNowhere(docId, QCursor::pos(),
+                               QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ControlModifier));
+    }
 }

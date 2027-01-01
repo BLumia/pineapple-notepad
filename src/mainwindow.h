@@ -19,6 +19,7 @@
 #include <QString>
 #include <QStringList>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class QLabel;
@@ -99,6 +100,9 @@ protected:
     bool queryClose() override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    // A tab dragged out of a tab bar was dropped on a place of this window
+    // that is not a view.
+    void dropTab(QDropEvent *event);
     void showEvent(QShowEvent *event) override;
     void saveNewToolbarConfig() override;
 
@@ -139,8 +143,13 @@ private:
     void moveDocumentToOtherView(int docId, bool clone = false);
     // Moves (clone: copies) the document's tab into a new window, which shows
     // it the way it was shown here. A move then removes the tab here and
-    // closes this window when it has none left.
-    void moveDocumentToNewWindow(int docId, bool clone);
+    // closes this window when it has none left. With a position the window
+    // opens there, otherwise the system places it.
+    void moveDocumentToNewWindow(int docId, bool clone, std::optional<QPoint> position = std::nullopt);
+    // A tab drag from this window was released outside every window of the
+    // application (each of them takes drops of tabs): the tab becomes a
+    // window of its own at the release point.
+    void onTabDroppedNowhere(int docId, const QPoint &globalPos, bool clone);
     // A tab dragged out of a tab bar was dropped on one of this window's
     // views (targetGroup): from this window's other view, from the view it
     // came from (offering the split actions) or from another window.
